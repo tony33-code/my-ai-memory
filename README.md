@@ -4,9 +4,9 @@
 
 ## 快速开始
 
-1. 在 GitHub 创建一个空的私有仓库，然后把本目录推送上去；不要把访问令牌写进仓库。
+1. 首版已发布到 [tony33-code/my-ai-memory](https://github.com/tony33-code/my-ai-memory)，这是一个私有仓库。不要把访问令牌写进仓库。
 2. 按 [iOS 快捷指令配置](docs/ios-shortcut-setup.md) 创建分享入口 **AI Inbox**。
-3. 在 iPhone 的 X、GitHub 或 Safari 中分享链接，选择 **AI Inbox**。原始收藏以 Markdown 保存在 `inbox/`。
+3. 在 iPhone 的 X、GitHub 或 Safari 中分享链接，选择 **AI Inbox**。原始收藏以 Markdown 保存在 `inbox/`。快捷指令需要一个仅有该仓库 **Contents: Read and write** 权限的 Fine-grained token。
 4. 在电脑上克隆仓库后，用 Codex 打开目录。可以说“分析 inbox 中所有未处理内容”或“查找我收藏的机器人项目”。
 
 本地也可用 Python 3.10+（仅标准库）保存链接：
@@ -19,20 +19,16 @@ py -3 scripts/capture.py https://github.com/pollen-robotics/microduck_rl
 
 ```powershell
 $env:GITHUB_TOKEN = Read-Host 'GitHub fine-grained token'
-$env:GITHUB_REPOSITORY = 'OWNER/my-ai-memory'
+$env:GITHUB_REPOSITORY = 'tony33-code/my-ai-memory'
 py -3 scripts/capture.py https://github.com/pollen-robotics/microduck_rl --push
 ```
 
 令牌只需对目标私有仓库开放 **Contents: Read and write**。命令会先在本地 `inbox/` 保存文件，再用 GitHub Contents API 创建远端文件；上传失败时本地副本仍保留。
 
-若本目录还没有 Git 远端，创建 GitHub 空仓库后在 PowerShell 运行：
+在其他电脑上克隆仓库：
 
 ```powershell
-git remote add origin https://github.com/OWNER/my-ai-memory.git
-git add .
-git commit -m "Initialize My AI Memory V1"
-git branch -M main
-git push -u origin main
+git clone https://github.com/tony33-code/my-ai-memory.git
 ```
 
 ## 目录

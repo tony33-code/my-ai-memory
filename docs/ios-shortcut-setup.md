@@ -4,14 +4,14 @@
 
 ## 一次性准备
 
-1. 在 GitHub 创建或选择一个**私有**仓库，并记录 `OWNER/REPOSITORY`。
-2. 创建 Fine-grained personal access token：只选这个仓库，授予 **Contents: Read and write**，设置有效期；不要授予 Admin 或 Workflows 权限。
+1. 使用已创建的私有仓库 [`tony33-code/my-ai-memory`](https://github.com/tony33-code/my-ai-memory)。
+2. 创建 Fine-grained personal access token：只选 `my-ai-memory`，授予 **Contents: Read and write**，设置有效期；不要授予 Admin 或 Workflows 权限。Token 是个人凭据，不要发给我或提交到仓库。
 3. 在 iPhone 打开“快捷指令”，新建快捷指令并命名为 **AI Inbox**。
 4. 打开快捷指令详情，启用“在共享表单中显示”，输入类型选择 **URLs** 和 **Safari Web Pages**。V1 保存网页链接；暂不接收纯文本、图片或页面正文。
 
 ## 配置动作
 
-按顺序添加以下动作。字段中的 `OWNER`、`REPOSITORY` 和 token 替换为自己的值：
+按顺序添加以下动作。API 地址使用仓库 `tony33-code/my-ai-memory`；请求头中的 `YOUR_FINE_GRAINED_TOKEN` 替换为刚创建的 token：
 
 1. 使用 **快捷指令输入** 魔法变量。URL 输入直接使用；Safari Web Page 输入取它的 URL 属性。
 2. 使用“获取 URL 的组件”从该 URL 取出主机和路径，并按主机设置来源与类型：
@@ -51,7 +51,7 @@
    将示例日期、类型、来源和 URL 替换为变量或对应值。
 6. 对上述 Markdown 文本执行 **Base64 编码**，换行选“无”（如果系统显示该选项）。
 7. 添加 **获取 URL 内容**：
-   - URL：`https://api.github.com/repos/OWNER/REPOSITORY/contents/inbox/DATE-TIME-SOURCE-SLUG.md`
+   - URL：`https://api.github.com/repos/tony33-code/my-ai-memory/contents/inbox/DATE-TIME-SOURCE-SLUG.md`
    - 方法：`PUT`
    - 请求体：JSON
    - JSON 字段 `message`：`inbox: capture TITLE`
