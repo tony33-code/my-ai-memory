@@ -1,753 +1,113 @@
-# Personal AI Inbox —— 个人 AI 知识收集与分析系统
+# Personal AI Inbox：个人 AI 知识收集与分析系统
 
-## 1. 项目目标
+## 项目目标
 
-建立一个属于自己的 AI 知识收集系统，用于解决日常浏览 X、GitHub、论文、技术文章时：
+用轻量、可迁移的方式保存日常发现的 X、GitHub、论文和技术文章链接，并在需要时让 AI 帮助核实、整理和检索。
 
-- 快速保存感兴趣的内容
-- 避免使用聊天软件作为临时收藏夹
-- 自动形成结构化知识
-- 支持多个电脑访问
-- 支持 Codex / Claude Code / Muse 等 AI 工具调用分析
+期望流程：
 
-最终目标：
-
-> 手机负责快速采集，GitHub 负责存储，AI 负责整理，Codex 负责使用。
-
-
----
-
-# 2. 当前痛点
-
-目前工作流：
-
-```
-iPhone 浏览 X / GitHub
-
-↓
-
-复制链接
-
-↓
-
-发送到钉钉个人聊天
-
-↓
-
-第二天电脑打开整理
-
-↓
-
-手动复制给 AI 分析
+```text
+手机或电脑采集链接
+        ↓
+GitHub 私有仓库保存 Markdown
+        ↓
+用户提出任务
+        ↓
+Codex 按需分析并整理知识卡片
 ```
 
-存在问题：
+## 当前 V1 状态
 
-## 2.1 信息没有结构化
+仓库已建立：[tony33-code/my-ai-memory](https://github.com/tony33-code/my-ai-memory)，为私有仓库，默认分支为 `main`。
 
-钉钉只能保存：
+已具备：
 
-```
-URL
-时间
-文本
-```
+- Markdown 仓库结构、Front Matter 约定、分类目录和整理模板。
+- `scripts/capture.py`：本地保存 URL，可选通过 GitHub Contents API 创建远端文件。
+- Codex 整理规则和 Inbox 工作流文档。
 
-无法知道：
+待在用户设备上完成：
 
-- 这是机器人项目
-- 这是论文
-- 这是代码仓库
-- 是否值得研究
+- 在 GitHub 创建仅有本仓库 Contents 写权限的 Fine-grained token。
+- 按 [iOS 快捷指令设置说明](docs/ios-shortcut-setup.md) 创建 **AI Inbox** 并完成 iPhone 验收。当前仓库只有操作文档，没有已安装或已验证的快捷指令。
 
+V1 不包含自动读取网页正文、X 推文抓取、自动摘要、自动分类、定时任务、Embedding 或向量数据库。不要把后续构想描述成当前能力。
 
-## 2.2 AI无法直接访问
+## 主要设计原则
 
-无法直接询问：
+### 手机负责快速采集
 
-> 我最近收藏了哪些机器人项目？
+目标体验是“分享链接 → 选择 AI Inbox → 收到保存结果”。V1 不要求手机端分类或写长备注。快捷指令只应接收 URL 和 Safari 网页类型，不保存网页正文。
 
-> 我的收藏中有哪些 VLA 模型？
+### Markdown 是数据格式
 
-> 哪些 GitHub 项目值得深入研究？
+Markdown 和 YAML Front Matter 易读、便于 Git 版本管理，也不绑定单一笔记平台。每条收藏保留来源 URL，分析结论应注明可核实依据。
 
+### GitHub 是远端存储
 
-## 2.3 多设备同步困难
+使用私有仓库同步资料。电脑可克隆仓库后在 Codex 中打开；iPhone 快捷指令通过 Contents API 创建文件。CLI 的本地保存与 API 上传分别处理，上传失败时本地副本仍保留。
 
-需要：
+## 仓库结构
 
-- 家庭电脑
-- 工作电脑
-- 笔记本
-
-访问同一份知识。
-
-
----
-
-# 3. 总体架构
-
-
-```
-                iPhone
-
-        X / GitHub / Web
-
-                |
-                |
-             分享菜单
-
-                |
-                ↓
-
-        iOS Shortcut
-
-        "AI Inbox"
-
-                |
-                |
-                ↓
-
-       GitHub Private Repo
-
-
-                |
-        -----------------
-
-        |               |
-
-     Markdown        Codex
-
-     Knowledge       Claude
-
-     Base            Muse
-
-
+```text
+inbox/       新收藏与待整理记录
+robotics/    机器人、VLA、控制和强化学习
+llm/         LLM、Agent、RAG 和 MCP
+papers/      论文与研究文章
+tools/       通用软件和开发工具
+reports/     按请求生成的研究报告
+templates/   Inbox、知识卡片和日报模板
+scripts/     Python 本地采集脚本
+docs/        iOS 快捷指令和 Codex 工作流说明
 ```
 
+## Inbox 数据格式
 
----
-
-# 4. 核心设计原则
-
-
-## 4.1 手机只负责采集
-
-手机端不要做复杂操作。
-
-目标：
-
-看到内容：
-
-```
-分享
-
-↓
-
-AI Inbox
-
-↓
-
-完成
-```
-
-不需要：
-
-- 分类
-- 写笔记
-- 添加标签
-
-
----
-
-## 4.2 Markdown作为核心格式
-
-所有数据最终保存为 Markdown。
-
-
-原因：
-
-- 人类可读
-- Git友好
-- AI友好
-- 不绑定平台
-- 容易迁移
-
-
----
-
-## 4.3 GitHub作为知识仓库
-
-
-使用：
-
-```
-Private Repository
-```
-
-保存个人知识。
-
-
-优势：
-
-- 多电脑同步
-- 版本管理
-- AI容易读取
-- 长期稳定
-
-
----
-
-# 5. GitHub仓库结构
-
-
-推荐：
-
-```
-my-ai-memory
-
-│
-├── inbox
-│
-│   ├── 2026-10-14-openvla.md
-│   ├── 2026-10-14-microduck.md
-│
-│
-├── robotics
-│
-│   ├── microduck.md
-│   ├── openvla.md
-│
-│
-├── llm
-│
-│   ├── agents.md
-│
-│
-├── papers
-│
-│
-├── tools
-│
-│
-└── README.md
-
-```
-
-
----
-
-# 6. Inbox数据格式
-
-
-手机收藏生成：
-
-例如：
-
-`inbox/2026-10-14-openvla.md`
-
-
-```markdown
----
-type: x
-status: inbox
-date: 2026-10-14
----
-
-# OpenVLA
-
-
-## Source
-
-X
-
-
-## URL
-
-https://x.com/example
-
-
-## Captured Content
-
-Open source VLA model released...
-
-
-## Notes
-
-待AI分析
-
-```
-
-
----
-
-# 7. GitHub项目收藏格式
-
-
-例如：
-
-`inbox/microduck_rl.md`
-
+Front Matter 中使用日期字段 `created`，而不是 `date`：
 
 ```markdown
 ---
 type: github
 status: inbox
-date: 2026-10-14
+created: 2026-10-14
 ---
 
-
-# MicroDuck RL
-
-
-## URL
-
-https://github.com/pollen-robotics/microduck_rl
-
+# microduck_rl
 
 ## Source
 
 GitHub
 
+## URL
+
+https://github.com/pollen-robotics/microduck_rl
+
+## Captured Content
+
+仅保存链接，待后续分析。
 
 ## Notes
 
-机器人强化学习项目，待分析
-
+待 AI 分析。
 ```
 
+类型为 `github`、`x` 或 `web`。状态为 `inbox`、`analyzing`、`processed` 或 `archived`。文件名使用本地时间戳，以免普通情况下同一天收藏的链接互相覆盖。
 
----
+## Codex 整理流程
 
-# 8. AI整理流程
+1. 用户提出整理或查询请求后，清点 Inbox 中的待处理记录。
+2. 逐条阅读原文记录；需要时查阅链接和其他一手来源。
+3. 建立分类知识卡片，并区分来源事实、分析结论和未核实信息。
+4. 完成后更新状态和文件位置；保留原始 URL、备注及 Git 历史。
+5. 仅在用户要求时生成日报、跨项目比较或其他报告。
 
+具体规则见 [Codex Agent 工作流](<Codex Agent Workflow .md>)、[Inbox 整理流程](docs/inbox-workflow.md) 和 `AGENTS.md`。
 
-## 原始状态
+## 后续路线
 
+- **V2：** 在用户确认范围后，探索更自动化的摘要或分类。
+- **V3：** 按需增加 GitHub 项目和论文的结构化分析。
+- **V4：** 评估全文搜索、Embedding 和 MCP 的实际需求。
+- **V5：** 根据使用经验发展为个人研究助手。
 
-```
-inbox
-
-↓
-
-等待分析
-
-```
-
-
-AI处理：
-
-```
-读取Inbox
-
-↓
-
-判断类型
-
-↓
-
-分析内容
-
-↓
-
-生成知识卡片
-
-↓
-
-移动到对应目录
-
-```
-
-
-例如：
-
-
-输入：
-
-```
-microduck_rl
-```
-
-
-输出：
-
-
-```
-robotics/microduck_rl.md
-
-```
-
-
-内容：
-
-```markdown
-# MicroDuck RL
-
-
-## 项目定位
-
-机器人强化学习框架
-
-
-## 技术
-
-- PyTorch
-- PPO
-- IsaacGym
-
-
-## 关联项目
-
-- OpenVLA
-- LeRobot
-
-
-## 研究价值
-
-★★★★★
-
-
-## 下一步
-
-- 搭建环境
-- 测试训练流程
-
-```
-
-
----
-
-# 9. iPhone快捷指令设计
-
-
-名称：
-
-```
-AI Inbox
-```
-
-
-触发：
-
-```
-分享菜单
-```
-
-
-支持输入：
-
-```
-URL
-
-Text
-
-Safari网页
-```
-
-
-流程：
-
-
-```
-获取分享内容
-
-↓
-
-生成Markdown
-
-↓
-
-调用GitHub API
-
-↓
-
-创建文件
-
-↓
-
-Commit
-
-↓
-
-返回成功
-
-```
-
-
-用户体验：
-
-```
-X
-
-↓
-
-分享
-
-↓
-
-AI Inbox
-
-↓
-
-✓ 已保存
-
-```
-
-
----
-
-# 10. Codex使用方式
-
-
-电脑：
-
-进入仓库：
-
-```bash
-cd my-ai-memory
-```
-
-启动：
-
-```bash
-codex
-```
-
-
-示例：
-
-## 查询收藏
-
-
-```
-分析我最近收藏的机器人项目
-```
-
-
-AI读取：
-
-```
-inbox/
-
-robotics/
-
-papers/
-
-```
-
-
-输出：
-
-```
-发现：
-
-1. MicroDuck RL
-2. OpenVLA
-3. LeRobot
-
-
-推荐优先研究：
-
-MicroDuck RL
-
-原因：
-
-与你机器人复现计划高度相关
-```
-
-
----
-
-# 11. 后续升级路线
-
-
-## V1：收藏系统
-
-目标：
-
-```
-iPhone
-
-↓
-
-GitHub Markdown
-
-↓
-
-Codex读取
-
-```
-
-
----
-
-## V2：AI自动整理
-
-
-增加：
-
-- 自动分类
-- 自动摘要
-- 标签生成
-
-
----
-
-## V3：GitHub/X分析
-
-
-GitHub：
-
-自动获取：
-
-- README
-- Stars
-- License
-- 文件结构
-- Issue
-
-
-X：
-
-自动分析：
-
-- Thread
-- 作者
-- 外链
-- 技术观点
-
-
----
-
-## V4：RAG知识库
-
-
-增加：
-
-
-```
-Markdown
-
-↓
-
-Embedding
-
-↓
-
-Vector Database
-
-↓
-
-MCP
-
-↓
-
-AI Agent
-
-```
-
-
-实现：
-
-```
-搜索我的全部AI研究资料
-```
-
-
----
-
-## V5：个人AI研究助手
-
-
-最终：
-
-```
-我的收藏
-
-↓
-
-AI理解
-
-↓
-
-形成知识网络
-
-↓
-
-辅助研究
-
-↓
-
-辅助编码
-
-```
-
-
----
-
-# 12. 推荐技术栈
-
-
-## 手机端
-
-- iOS Shortcuts
-
-
-## 存储
-
-- GitHub Private Repository
-
-
-## 数据格式
-
-- Markdown
-
-
-## AI工具
-
-- Codex
-- Claude Code
-- Muse
-
-
-## 后续扩展
-
-- MCP Server
-- Qdrant
-- Embedding Model
-- RAG Pipeline
-
-
----
-
-# 13. 最终目标
-
-
-打造一个：
-
-> 属于自己的 AI Research Memory System
-
-
-它能够：
-
-- 自动保存每天发现的信息
-- 理解收藏内容
-- 建立个人知识体系
-- 辅助 AI 编程
-- 支持长期研究积累
-
-
-最终形成：
-
-```
-个人信息流
-
-↓
-
-个人知识库
-
-↓
-
-个人AI助手
-
-```
+升级以真实使用痛点为依据；V1 先保证链接可靠保存、来源可追溯和人工可复核。

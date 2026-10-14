@@ -17,7 +17,7 @@ created: YYYY-MM-DD
 ## Source
 
 - Repository: https://github.com/OWNER/REPOSITORY
-- Inbox record: `inbox/...`（归档后填写实际路径或 Git 历史信息）
+- Capture record: `分类目录/采集记录文件名.md`
 
 ## Technology
 

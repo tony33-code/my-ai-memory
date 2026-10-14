@@ -4,12 +4,13 @@ status: processed
 created: YYYY-MM-DD
 ---
 
-# Tweet Topic
+# X Post Topic
 
 ## Source
 
 - X: https://x.com/USER/status/POST_ID
 - Author: 待核实
+- Capture record: `分类目录/采集记录文件名.md`
 
 ## Main Idea
 

@@ -1,642 +1,75 @@
-# Codex Agent Workflow - AI知识整理工作流设计
+# Codex Agent Workflow：AI 知识整理工作流
 
+## 目标
 
-## 1. 目标
+让 Codex 在用户提出任务后帮助阅读、核实和整理个人收藏。Codex 不在后台自动读取 Inbox，也不自动执行定时整理。
 
+## 当前 V1 工作目录
 
-让 Codex 成为个人知识整理助手。
+仓库：[`tony33-code/my-ai-memory`](https://github.com/tony33-code/my-ai-memory)，本地目录名为 `my-ai-memory`。电脑可克隆仓库后在 Codex 中打开：
 
-
-职责：
-
-- 读取 Inbox
-- 分析收藏内容
-- 分类整理
-- 生成知识卡片
-- 建立关联
-
-
-最终：
-
-```
-收藏
-
-↓
-
-AI理解
-
-↓
-
-知识库
-
-↓
-
-辅助研究和开发
-
-```
-
-
----
-
-# 2. 工作目录
-
-
-仓库：
-
-```
-my-ai-memory
-```
-
-
-结构：
-
-
-```
-my-ai-memory
-
-├── inbox
-
-├── robotics
-
-├── llm
-
-├── papers
-
-├── tools
-
-└── reports
-
-```
-
-
----
-
-# 3. Codex启动方式
-
-
-进入仓库：
-
-```bash
+```powershell
+git clone https://github.com/tony33-code/my-ai-memory.git
 cd my-ai-memory
 ```
 
+当前目录：
 
-启动：
-
-```bash
-codex
+```text
+inbox/       原始链接记录
+robotics/    机器人、VLA、控制与强化学习
+llm/         LLM、Agent、RAG 与 MCP
+papers/      论文和研究文章
+tools/       软件和开发工具
+reports/     按请求生成的报告
+templates/   Inbox、知识卡片和日报模板
+scripts/     本地采集工具
+docs/        操作说明
 ```
 
+## V1 边界
 
----
+- Inbox 记录是 URL、标题、来源、日期，以及可选的备注或分享文本。
+- iOS 快捷指令配置见 [iOS 快捷指令设置](docs/ios-shortcut-setup.md)。在用户于设备上完成安装和验收前，不得声称手机采集链路已验证。
+- Codex 只在用户提出请求后分析；不自动抓取 X/GitHub 页面，不自动生成摘要或分类。
+- 用户请求外部信息核实或研究分析时，才访问链接和一手来源；不可访问时清楚标注限制。
 
-# 4. Inbox分析任务
+## Inbox 处理
 
+推荐请求：
 
-典型任务：
-
-
-```
-分析 inbox 中所有未处理内容
-```
-
-
-Codex执行：
-
-
-```
-读取文件
-
-↓
-
-判断类型
-
-↓
-
-提取信息
-
-↓
-
-生成分析
-
-↓
-
-移动文件
-
+```text
+分析 inbox 中所有未处理内容，核实重要信息，生成分类知识卡片，并列出处理结果。
 ```
 
+处理步骤：
 
----
+1. 列出所有 `status: inbox` 文件，并逐个阅读，避免只凭文件名判断。
+2. 将正在处理的记录改为 `analyzing`。
+3. 根据原始 URL 和可核实资料判断分类，说明来源事实、推断和待核实内容。
+4. 对有价值的内容使用 `templates/project.md` 或 `templates/x-post.md` 创建知识卡片。
+5. 完成后把原记录状态更新为 `processed`，并移动到相应分类目录；低价值内容保留在 Inbox 并标记为 `archived`。
+6. 汇总新增卡片、归档项和仍需用户判断的问题。不要删除原始信息或自动推送仓库。
 
-# 5. 状态管理
+状态含义：
 
+- `inbox`：等待处理。
+- `analyzing`：正在处理。
+- `processed`：已形成分类记录。
+- `archived`：保留但暂不深入研究。
 
-每个文件使用 Front Matter。
+## GitHub 项目和 X 内容
 
+用户请求分析 GitHub 项目时，可按任务范围查看项目说明、目录结构、依赖、许可证、发布记录和一手资料。只有实际核实过的内容才写成事实。
 
-例如：
+用户请求分析 X 内容时，先确认推文正文是否可访问。若只有 URL，记录只能证明收藏了该链接，不能代替推文内容；无法访问时，不要编造作者观点或技术细节。
 
-```yaml
----
-type: github
-status: inbox
-created: 2026-10-14
----
-```
+## 查询与报告
 
+查询时同时检查 Inbox 和分类目录，并在回答中指出相关文件和来源 URL。日报、跨项目比较以及长篇研究报告只在用户明确要求时写入 `reports/`。
 
-状态：
+完整执行规范见仓库 `AGENTS.md` 和 [docs/inbox-workflow.md](docs/inbox-workflow.md)。
 
+## 模板示例
 
-## inbox
-
-刚收藏：
-
-```
-等待处理
-```
-
-
----
-
-## analyzing
-
-正在分析：
-
-```
-AI处理中
-```
-
-
----
-
-## processed
-
-完成：
-
-```
-已整理
-```
-
-
----
-
-## archived
-
-归档：
-
-```
-低价值内容
-```
-
-
----
-
-# 6. GitHub项目分析流程
-
-
-发现：
-
-```
-github.com/user/project
-```
-
-
-执行：
-
-
-```
-获取README
-
-↓
-
-分析目录结构
-
-↓
-
-查看依赖
-
-↓
-
-查看License
-
-↓
-
-查看Release
-
-↓
-
-总结技术路线
-
-```
-
-
-生成：
-
-```
-robotics/project-name.md
-```
-
-
----
-
-# 7. GitHub分析模板
-
-
-```markdown
-# Project Name
-
-
-## Overview
-
-项目简介
-
-
-## Category
-
-机器人 / AI / 工具
-
-
-## Technology
-
-- Python
-- PyTorch
-- ROS
-
-
-## Architecture
-
-模型结构：
-
-训练方式：
-
-
-## Relation To My Research
-
-关联：
-
-- MicroDuck
-- VLA
-- World Model
-
-
-## Evaluation
-
-价值:
-
-★★★★★
-
-
-## Next Action
-
-- Clone
-- Run
-- Read Paper
-
-```
-
-
----
-
-# 8. X推文分析流程
-
-
-输入：
-
-```
-X URL
-```
-
-
-分析：
-
-
-```
-获取Tweet内容
-
-↓
-
-识别主题
-
-↓
-
-提取链接
-
-↓
-
-分析观点
-
-↓
-
-关联已有知识
-
-```
-
-
----
-
-# 9. X分析模板
-
-
-```markdown
-# Tweet Topic
-
-
-## Source
-
-X
-
-
-## Author
-
-
-## Main Idea
-
-
-## Technical Points
-
-
-## Related Projects
-
-
-## My Notes
-
-
-## Value
-
-★★★★★
-
-```
-
-
----
-
-# 10. 自动分类规则
-
-
-根据内容：
-
-
-## Robotics
-
-
-关键词：
-
-```
-robot
-
-robotics
-
-VLA
-
-ROS
-
-Isaac
-
-RL
-
-```
-
-
-移动：
-
-```
-robotics/
-```
-
-
----
-
-## LLM
-
-
-关键词：
-
-```
-LLM
-
-Agent
-
-Transformer
-
-RAG
-
-MCP
-
-```
-
-
-移动：
-
-```
-llm/
-```
-
-
----
-
-## Papers
-
-
-关键词：
-
-```
-paper
-
-arxiv
-
-research
-
-```
-
-
-移动：
-
-```
-papers/
-```
-
-
----
-
-# 11. 每日整理任务
-
-
-建议：
-
-每天：
-
-```
-Review Inbox
-```
-
-
-流程：
-
-```
-读取昨天新增文件
-
-↓
-
-分析价值
-
-↓
-
-生成总结
-
-↓
-
-更新知识库
-
-```
-
-
-输出：
-
-```
-reports/
-
-2026-10-14-daily-summary.md
-
-```
-
-
----
-
-# 12. Daily Summary模板
-
-
-```markdown
-# Daily AI Research Summary
-
-
-Date:
-
-
-## Important Discoveries
-
-
-1.
-
-2.
-
-3.
-
-
-## Recommended Deep Dive
-
-
-## Related Existing Knowledge
-
-
-## Next Actions
-
-```
-
-
----
-
-# 13. 与Codex开发结合
-
-
-以后可以直接询问：
-
-
-## 查询知识
-
-
-```
-查找我收藏过的所有机器人强化学习项目
-```
-
-
----
-
-## 辅助开发
-
-
-```
-根据我的知识库设计microduck控制方案
-```
-
-
----
-
-## 技术调研
-
-
-```
-比较我收藏的所有VLA模型
-```
-
-
----
-
-# 14. 后续升级路线
-
-
-## V1
-
-Markdown + Git
-
-
-## V2
-
-自动AI整理
-
-
-## V3
-
-GitHub代码分析
-
-
-## V4
-
-Embedding
-
-
-## V5
-
-MCP知识库
-
-
-最终：
-
-
-```
-Personal AI Research Agent
-
-```
-
-
----
-
-# 15. 设计原则
-
-
-保持简单：
-
-不要：
-
-- 一开始部署复杂RAG
-- 一开始维护数据库
-- 一开始做知识图谱
-
-
-优先：
-
-```
-采集稳定
-
-↓
-
-AI理解
-
-↓
-
-长期积累
-
-```
-
-
-让系统随着知识增长逐步升级。
+项目卡片至少包括项目定位、来源链接、技术栈、结构、与当前研究的关系、评估依据和下一步。不要把示例技术栈或价值评分直接当作项目事实。

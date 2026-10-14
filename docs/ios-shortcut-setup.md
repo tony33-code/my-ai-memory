@@ -1,75 +1,132 @@
-# iOS 快捷指令：AI Inbox
+# iOS 快捷指令：AI Inbox 设置与验收
 
-此快捷指令直接调用 GitHub Contents API，不需要自建服务器。它仅保存分享的 URL、标题、来源和时间；网页正文、X 推文内容和 AI 摘要留待后续版本。
+这份文档按已创建的仓库配置。V1 的快捷指令只把分享来的 URL 保存为 Markdown，不抓取网页正文或推文内容，也不自动摘要和分类。
 
-## 一次性准备
+> 当前状态：仓库已创建；快捷指令仍需在 iPhone 上创建并验收。Token 需要由仓库所有者在 GitHub 创建，不能由这份文档代替。
 
-1. 使用已创建的私有仓库 [`tony33-code/my-ai-memory`](https://github.com/tony33-code/my-ai-memory)。
-2. 创建 Fine-grained personal access token：只选 `my-ai-memory`，授予 **Contents: Read and write**，设置有效期；不要授予 Admin 或 Workflows 权限。Token 是个人凭据，不要发给我或提交到仓库。
-3. 在 iPhone 打开“快捷指令”，新建快捷指令并命名为 **AI Inbox**。
-4. 打开快捷指令详情，启用“在共享表单中显示”，输入类型选择 **URLs** 和 **Safari Web Pages**。V1 保存网页链接；暂不接收纯文本、图片或页面正文。
+## 1. 准备仓库访问 token
 
-## 配置动作
+打开 [GitHub Fine-grained token 设置](https://github.com/settings/personal-access-tokens/new)，新建 token：
 
-按顺序添加以下动作。API 地址使用仓库 `tony33-code/my-ai-memory`；请求头中的 `YOUR_FINE_GRAINED_TOKEN` 替换为刚创建的 token：
+1. **Resource owner**：`tony33-code`。
+2. **Repository access**：选择 `Only select repositories`，只选 `my-ai-memory`。
+3. **Repository permissions**：将 **Contents** 设为 **Read and write**。
+4. 设置合适的过期时间并创建 token，创建后复制保存。
 
-1. 使用 **快捷指令输入** 魔法变量。URL 输入直接使用；Safari Web Page 输入取它的 URL 属性。
-2. 使用“获取 URL 的组件”从该 URL 取出主机和路径，并按主机设置来源与类型：
-   - `github.com`：来源 `GitHub`，类型 `github`。
-   - `x.com` 或 `twitter.com`：来源 `X`，类型 `x`。
-   - 其他主机：来源为主机名，类型 `web`。
-3. **获取当前日期**，格式化为 `yyyy-MM-dd`；另取当前时间，格式化为 `HHmmss`。
-4. 用分享 URL 路径的末段生成标题；去掉 `.git`，将文件名中的空格和标点替换为连字符，形成文件名 slug。若路径为空，使用主机名。
-5. **文本**动作生成下面的 Markdown。`Title`、`Source`、`URL` 等位置用上一步变量替换：
+该 API 写入只需要 Contents 写权限；不要授予 Administration、Workflows 或其他不需要的权限。不要把 token 发给他人或提交到仓库。由于 token 会写在快捷指令的 Authorization 请求头中，不要分享或公开导出含此 token 的快捷指令；如果暴露，立即撤销并重新创建。
 
-   ```markdown
-   ---
-   type: github
-   status: inbox
-   created: 2026-10-14
-   ---
+## 2. 创建快捷指令并打开共享表单
 
-   # Title
+1. 在 iPhone 打开“快捷指令”，新建快捷指令，命名为 **AI Inbox**。
+2. 打开快捷指令详情，开启 **在共享表单中显示**。
+3. 输入类型仅选择 **URLs** 和 **Safari Web Pages**。不要选择“文本”；V1 不把任意文字当成网页链接保存。
 
-   ## Source
+Apple 说明：快捷指令从共享表单接收的内容会传入第一个动作；指定输入类型后，快捷指令只会出现在支持分享该类型内容的应用中。
 
-   GitHub
+## 3. 添加动作：取出 URL
 
-   ## URL
+按顺序添加动作：
 
-   https://github.com/owner/repository
+1. 搜索并添加 **Get URLs from Input**（从输入中获取 URL），输入设为魔法变量 **Shortcut Input／快捷指令输入**。
+2. 添加 **Get Item from List**（从列表中获取项目），选择第一项。
+3. 将结果设为变量 `SharedURL`。
 
-   ## Captured Content
+分享输入只能有一个网页链接。若第一步拿不到 URL，先确认快捷指令详情里已选择 URL 和 Safari 网页两种输入类型。
 
-   仅保存链接，待后续分析。
+如果你的 iOS 版本没有显示 **Get URLs from Input**，可对 Safari 网页输入使用 **Get Details of Safari Web Page → URL**；如果分享来源直接提供 URL，则将 **Shortcut Input** 作为 `SharedURL` 使用。动作名称可能随系统语言显示为中文。
 
-   ## Notes
+## 4. 提取来源、标题和文件名
 
-   待 AI 分析。
-   ```
+1. 添加 **Get Component of URL**（获取 URL 的组件），输入 `SharedURL`，组件选择 **Host**，结果设为 `Host`。
+2. 再添加一次 **Get Component of URL**，组件选择 **Path**；对 Path 使用 **Split Text**（分割文本），分隔符为 `/`，再用 **Get Item from List → Last Item** 取得末段。
+3. 末段作为标题来源；如果 URL 没有路径，使用 `Host`。标题是从 URL 推断的便于识别的文本，不是网页标题。
+4. 用 **Replace Text** 清理文件名 slug：查找 `[^A-Za-z0-9-]+`，替换成 `-`，并打开 **Regular Expression**；再用 **Change Case → lowercase**。若清理后为空，使用 `saved-link`。
+5. 添加 **If** 判断来源：
+   - Host 是 `github.com`，或以 `.github.com` 结尾：设置 `type=github`、`source=GitHub`。
+   - 否则 Host 是 `x.com`、`twitter.com`，或分别以 `.x.com`、`.twitter.com` 结尾：设置 `type=x`、`source=X`。
+   - 其他主机：设置 `type=web`、`source=Host`。
 
-   将示例日期、类型、来源和 URL 替换为变量或对应值。
-6. 对上述 Markdown 文本执行 **Base64 编码**，换行选“无”（如果系统显示该选项）。
-7. 添加 **获取 URL 内容**：
-   - URL：`https://api.github.com/repos/tony33-code/my-ai-memory/contents/inbox/DATE-TIME-SOURCE-SLUG.md`
-   - 方法：`PUT`
-   - 请求体：JSON
-   - JSON 字段 `message`：`inbox: capture TITLE`
-   - JSON 字段 `content`：上一步 Base64 编码结果
-   - 请求头 `Accept`：`application/vnd.github+json`
-   - 请求头 `Authorization`：`Bearer YOUR_FINE_GRAINED_TOKEN`
-   - 请求头 `X-GitHub-Api-Version`：`2026-03-10`
-8. 请求成功后显示“✓ 已保存到 AI Inbox”。若请求失败，检查快捷指令显示的错误，并核对网络、仓库名和 token 权限。
+保留原始 URL 作为记录的权威来源；标题和 slug 即使不够美观，也可以之后手动调整。
 
-文件名格式为 `YYYY-MM-DD-HHmmss-source-slug.md`，避免同一天收藏多条时覆盖。`source` 使用 `github`、`x` 或 `web`，标题 slug 只保留小写字母、数字和连字符。创建文件使用 GitHub REST API 的 `PUT /repos/{owner}/{repo}/contents/{path}`，正文的 `content` 字段必须是 Base64。不要为本快捷指令授予删除、管理仓库或修改 Actions 工作流的权限。
+## 5. 生成日期和 Markdown
 
-## 验收
+1. 添加 **Current Date**（当前日期）。
+2. 用 **Format Date**（格式化日期）分别设置自定义格式：
+   - 日期：`yyyy-MM-dd`，保存为变量 `Date`。
+   - 时间：`HHmmss`，保存为变量 `Time`。
+3. 添加 **Text**（文本）动作，逐项插入对应魔法变量，生成：
 
-先从 Safari 分享一条普通网页 URL，再从 GitHub 分享一个仓库 URL。确认快捷指令显示成功，并且 GitHub 私有仓库的 `inbox/` 下各出现一份 Markdown 文件，类型、日期、来源和 URL 正确。若失败，检查仓库名、token 所选仓库、Contents 写权限、API 请求方法和 Base64 内容。
+```markdown
+---
+type: github
+status: inbox
+created: 2026-10-14
+---
 
-## API 参考
+# Title
 
-- [GitHub REST API：Repository contents](https://docs.github.com/en/rest/repos/contents)
-- [GitHub fine-grained token 所需权限](https://docs.github.com/en/rest/authentication/permissions-required-for-fine-grained-personal-access-tokens)
-- [Apple Shortcuts：共享表单输入](https://support.apple.com/guide/shortcuts/receive-onscreen-items-from-other-apps-apd350ce757a/ios)
-- [Apple Shortcuts：iPhone/iPad 输入类型](https://support.apple.com/guide/shortcuts/understand-input-types-apd7644168e1/ios)
+## Source
+
+GitHub
+
+## URL
+
+https://github.com/owner/repository
+
+## Captured Content
+
+仅保存链接，待后续分析。
+
+## Notes
+
+待 AI 分析。
+```
+
+将示例中的 `type`、日期、标题、来源和 URL 替换为相应变量。不要把日期示例当作固定值。正文中的 Captured Content 与 Notes 在 V1 使用固定文本。
+
+## 6. Base64 编码并上传
+
+1. 对上一步的完整 Markdown 文本添加 **Base64 Encode**（Base64 编码），选择编码而不是解码；若提供换行选项，选择不插入换行。
+2. 添加 **Get Contents of URL**（获取 URL 内容）。URL 填写：
+
+   `https://api.github.com/repos/tony33-code/my-ai-memory/contents/inbox/DATE-TIME-SOURCE-SLUG.md`
+
+3. 请求参数：
+   - **Method**：`PUT`。
+   - **Request Body**：选择 **JSON**。
+   - JSON 的 `message`：`inbox: capture TITLE`。
+   - JSON 的 `content`：Base64 Encode 动作的输出。
+4. 请求头：
+   - `Accept`：`application/vnd.github+json`。
+   - `Authorization`：`Bearer YOUR_FINE_GRAINED_TOKEN`，将占位符替换为刚创建的 token。
+   - `X-GitHub-Api-Version`：`2026-03-10`。
+   - `Content-Type`：`application/json`（如果动作未自动设置）。
+5. 在请求之后添加 **Show Result** 或 **Show Notification**，请求成功后显示“✓ 已保存到 AI Inbox”。请求动作报错时不要显示成功提示。
+
+GitHub 会把新文件写到默认分支并为文件创建一次 commit；不需要手机执行 `git push`。若文件名相同，API 不会按本设置覆盖已有文件；出现冲突时更换文件名后重试。
+
+## 7. 验收清单
+
+创建快捷指令后逐项检查：
+
+- [ ] 从 Safari 分享一个普通网页，AI Inbox 出现在共享表单中。
+- [ ] 从 GitHub 分享一个仓库链接，AI Inbox 能成功保存。
+- [ ] GitHub 仓库的 `inbox/` 中出现 Markdown 文件，Front Matter 的类型和日期正确。
+- [ ] 文件正文保留原始 URL；文件名带日期、时间、来源和 slug。
+- [ ] 成功时有明确提示；网络或 API 失败时不会显示成功。
+
+测试文件确认无误后，可以在 GitHub 删除测试收藏，或保留为真实 Inbox 记录。未完成这些检查前，快捷指令状态仍是“待验收”。
+
+## 常见错误
+
+- **401**：token 无效、过期或请求头漏了 `Bearer `。
+- **403**：token 没有该仓库的 Contents 写权限，或账户策略阻止访问。
+- **404**：仓库路径或 token 的仓库授权范围不正确。
+- **409 或 422**：可能是文件路径已存在或请求体内容无效；修改文件名或重新生成 Base64 后再试。
+
+## 官方参考
+
+- [Apple：从其他 App 的共享表单启动快捷指令](https://support.apple.com/guide/shortcuts/apd163eb9f95/ios)
+- [Apple：快捷指令输入类型](https://support.apple.com/guide/shortcuts/apd7644168e1/ios)
+- [GitHub：创建或更新仓库文件](https://docs.github.com/en/rest/repos/contents#create-or-update-file-contents)
+- [GitHub：Fine-grained token 所需权限](https://docs.github.com/en/rest/authentication/permissions-required-for-fine-grained-personal-access-tokens)

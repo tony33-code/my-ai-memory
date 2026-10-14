@@ -1,454 +1,58 @@
-# iOS Shortcut Implementation - AI Inbox采集入口设计
+# iOS Shortcut Implementation：AI Inbox 采集入口
 
-## 1. 目标
+## 目标
 
-实现一个 iPhone 快捷入口：
+在 iPhone 的共享表单中提供 **AI Inbox**，将 X、GitHub、Safari 等应用分享出的链接保存到 GitHub 私有仓库。
 
-> 在 X、GitHub、Safari 等 App 中，通过系统分享菜单，一键将链接保存到个人 AI Inbox。
-
-用户操作：
-
-```
-打开内容
-
-↓
-
-点击分享
-
-↓
-
-选择 AI Inbox
-
-↓
-
-完成
+```text
+分享链接
+  → AI Inbox
+  → GitHub Contents API
+  → inbox/YYYY-MM-DD-HHmmss-source-slug.md
 ```
 
-不需要：
+## 当前状态
 
-- 打开笔记软件
-- 手动复制链接
-- 输入标题
-- 添加标签
+- GitHub 私有仓库已建立：[tony33-code/my-ai-memory](https://github.com/tony33-code/my-ai-memory)。
+- 本文件和 [docs/ios-shortcut-setup.md](docs/ios-shortcut-setup.md) 是设计与设置说明。
+- 快捷指令尚需用户在 iPhone 上创建；Fine-grained token 由用户在自己的 GitHub 账户中创建并保管。
+- 未在设备上运行端到端验收之前，手机采集链路状态应标为“待验证”。
 
+## V1 支持范围
 
----
+- 输入：URL 和 Safari 网页；从分享输入中提取 URL。
+- 来源类型：GitHub 为 `github`，X/Twitter 为 `x`，其他网站为 `web`。
+- 保存内容：Front Matter、标题、来源、原始 URL、捕获说明和待分析备注。
+- 写入：调用 GitHub Contents API 的 `PUT /repos/{owner}/{repo}/contents/{path}` 创建 Markdown 文件，GitHub 为此次文件写入生成 commit。
+- 不抓取网页正文或 X 推文，不自动摘要或分类，不保存图片和截图。
 
-# 2. 整体流程
+## 数据字段
 
-
-```
-iPhone
-
-X / GitHub / Safari
-
-        |
-        |
-        ↓
-
-iOS Share Sheet
-
-        |
-        |
-        ↓
-
-AI Inbox Shortcut
-
-        |
-        |
-        ↓
-
-GitHub API
-
-        |
-        |
-        ↓
-
-Private Repository
-
-        |
-        |
-        ↓
-
-inbox/*.md
-
-```
-
-
----
-
-# 3. Shortcut输入配置
-
-
-快捷指令名称：
-
-```
-AI Inbox
-```
-
-
-开启：
-
-```
-在共享表单中显示
-```
-
-支持类型：
-
-```
-URL
-
-文本
-
-Safari网页
-
-```
-
-
----
-
-# 4. Shortcut执行流程
-
-
-## Step 1：获取分享内容
-
-
-输入：
-
-```
-Shortcut Input
-```
-
-
-可能得到：
-
-URL:
-
-```
-https://github.com/example/project
-```
-
-
-或者：
-
-X:
-
-```
-https://x.com/user/status/123456
-```
-
-
----
-
-## Step 2：识别类型
-
-
-根据URL判断：
-
-
-### GitHub
-
-条件：
-
-```
-contains github.com
-```
-
-
-类型：
-
-```
-github
-```
-
-
----
-
-### X
-
-
-条件：
-
-```
-contains x.com
-```
-
-
-类型：
-
-```
-x
-```
-
-
----
-
-### 其他网页
-
-
-类型：
-
-```
-web
-```
-
-
----
-
-# 5. Markdown生成
-
-
-生成模板：
-
-
-```markdown
+```yaml
 ---
 type: github
 status: inbox
 created: 2026-10-14
 ---
-
-# Title
-
-
-## URL
-
-https://github.com/example/project
-
-
-## Source
-
-GitHub
-
-
-## Captured Content
-
-用户收藏内容
-
-
-## AI Status
-
-Waiting Analysis
-
 ```
 
+后续正文包括标题、来源、URL、`Captured Content` 和 `Notes`。时间戳写在文件名中，Front Matter 的 `created` 使用本地日期。
 
----
+## Token 与安全
 
-# 6. GitHub API上传
+创建 Fine-grained personal access token 时，只允许访问 `my-ai-memory`，并赋予 **Contents: Read and write**。不需要 Admin、Delete 或 Workflows 权限。
 
+快捷指令通过 `Authorization: Bearer <token>` 请求头认证。Token 是个人秘密：不要写入仓库、提交、截图或分享含 token 的快捷指令；若泄露，立即撤销并重新创建。
 
-调用：
+## 设置和验收
 
-```
-GitHub Contents API
-```
+按 [iOS 快捷指令设置说明](docs/ios-shortcut-setup.md) 创建快捷指令。验收至少包括：
 
+1. 从 Safari 分享普通网页并保存成功。
+2. 从 GitHub 分享仓库链接并保存成功。
+3. 检查 `inbox/` 下生成的 Markdown，确认来源类型、日期、原始 URL 和文件名正确。
+4. 确认 API 返回失败时快捷指令能显示错误，且不会误报成功。
 
-目标：
+## 后续增强
 
-```
-/inbox/YYYY-MM-DD-title.md
-```
-
-
-请求：
-
-```
-POST
-
-/repos/{owner}/{repo}/contents/{path}
-
-```
-
-
-内容：
-
-```
-base64 encoded markdown
-```
-
-
----
-
-# 7. GitHub Token权限
-
-
-创建 Fine-grained Token。
-
-
-权限：
-
-```
-Repository permissions
-
-Contents:
-Read and Write
-
-```
-
-
-不要给予：
-
-```
-Admin
-
-Delete
-
-Workflow
-
-```
-
-
-遵循最小权限原则。
-
-
----
-
-# 8. 文件命名规则
-
-
-格式：
-
-```
-YYYY-MM-DD-source-title.md
-```
-
-
-示例：
-
-```
-2026-10-14-github-microduck-rl.md
-
-2026-10-14-x-openvla.md
-
-```
-
-
----
-
-# 9. 错误处理
-
-
-如果上传失败：
-
-显示：
-
-```
-AI Inbox 保存失败
-
-请检查网络或GitHub权限
-
-```
-
-
-如果成功：
-
-显示：
-
-```
-✓ 已保存到 AI Inbox
-
-```
-
-
----
-
-# 10. 后续增强
-
-
-## 自动获取标题
-
-
-GitHub：
-
-读取：
-
-```
-repo name
-README title
-```
-
-
-X：
-
-读取：
-
-```
-tweet text
-```
-
-
----
-
-## 自动截图保存
-
-
-未来可以增加：
-
-```
-Screenshot
-
-↓
-
-上传
-
-↓
-
-Markdown引用
-```
-
-
----
-
-## 添加快速备注
-
-
-分享时询问：
-
-```
-为什么收藏？
-
-```
-
-
-保存：
-
-```
-user_note
-```
-
-
----
-
-# 11. 第一版目标
-
-
-第一版只实现：
-
-```
-URL
-
-↓
-
-Markdown
-
-↓
-
-GitHub
-
-↓
-
-Codex读取
-
-```
-
-
-不要一开始加入：
-
-- AI摘要
-- 向量数据库
-- 自动分类
-
-
-先保证采集稳定。
+仅在 V1 稳定后再考虑自动读取标题、获取网页或推文正文、快速备注、图片保存和 AI 摘要。上述能力不属于当前实现。

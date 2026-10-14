@@ -1,35 +1,67 @@
 # My AI Memory
 
-个人 AI 研究资料的轻量收集与整理仓库。V1 使用 Markdown 和 Git：手机分享链接进入 `inbox/`，Codex 在用户提出整理请求时分析并归档。
+个人 AI 研究资料的 Markdown 收集、归档和检索仓库。V1 用 GitHub 私有仓库保存原始链接，用 Codex 在用户提出请求后整理和分析。
+
+## 当前状态
+
+- 仓库：[tony33-code/my-ai-memory](https://github.com/tony33-code/my-ai-memory)，私有仓库，默认分支 `main`。
+- 已有本地 Python 采集脚本 `scripts/capture.py`，可保存到本地 `inbox/`，也可用 Fine-grained token 直接提交到 GitHub。
+- iOS 快捷指令的配置步骤见 [iOS 快捷指令配置](docs/ios-shortcut-setup.md)。文档已准备好；快捷指令还需在 iPhone 上创建并完成验收。
+- V1 只保存 URL、推断出的标题、来源和时间，不抓取网页正文、不自动摘要、不自动分类。
 
 ## 快速开始
 
-1. 首版已发布到 [tony33-code/my-ai-memory](https://github.com/tony33-code/my-ai-memory)，这是一个私有仓库。不要把访问令牌写进仓库。
-2. 按 [iOS 快捷指令配置](docs/ios-shortcut-setup.md) 创建分享入口 **AI Inbox**。
-3. 在 iPhone 的 X、GitHub 或 Safari 中分享链接，选择 **AI Inbox**。原始收藏以 Markdown 保存在 `inbox/`。快捷指令需要一个仅有该仓库 **Contents: Read and write** 权限的 Fine-grained token。
-4. 在电脑上克隆仓库后，用 Codex 打开目录。可以说“分析 inbox 中所有未处理内容”或“查找我收藏的机器人项目”。
+克隆私有仓库并在 Codex 中打开：
 
-本地也可用 Python 3.10+（仅标准库）保存链接：
+```powershell
+git clone https://github.com/tony33-code/my-ai-memory.git
+cd my-ai-memory
+```
+
+### 本地保存链接
+
+需要 Python 3.10+，脚本只用标准库：
 
 ```powershell
 py -3 scripts/capture.py https://github.com/pollen-robotics/microduck_rl
 ```
 
-需要直接提交到 GitHub 时，在当前 PowerShell 会话设置环境变量，再运行 `--push`：
+文件会写入本地 `inbox/`。可通过 `--title`、`--note` 和 `--content` 提供标题、备注或随链接分享的文本。
+
+### 直接保存到 GitHub
+
+先创建只授权本仓库 **Contents: Read and write** 的 Fine-grained token，再在当前 PowerShell 会话中设置 `GITHUB_TOKEN` 和仓库名：
 
 ```powershell
-$env:GITHUB_TOKEN = Read-Host 'GitHub fine-grained token'
-$env:GITHUB_REPOSITORY = 'tony33-code/my-ai-memory'
-py -3 scripts/capture.py https://github.com/pollen-robotics/microduck_rl --push
+$secureToken = Read-Host 'GitHub fine-grained token' -AsSecureString
+$tokenPointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secureToken)
+try {
+    $env:GITHUB_TOKEN = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($tokenPointer)
+    $env:GITHUB_REPOSITORY = 'tony33-code/my-ai-memory'
+    py -3 scripts/capture.py https://github.com/pollen-robotics/microduck_rl --push
+}
+finally {
+    [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($tokenPointer)
+    Remove-Item Env:GITHUB_TOKEN -ErrorAction SilentlyContinue
+    Remove-Variable secureToken, tokenPointer -ErrorAction SilentlyContinue
+}
 ```
 
-令牌只需对目标私有仓库开放 **Contents: Read and write**。命令会先在本地 `inbox/` 保存文件，再用 GitHub Contents API 创建远端文件；上传失败时本地副本仍保留。
+脚本先在本地写入 Markdown，再调用 GitHub Contents API 创建远端文件；上传失败时保留本地文件。不要把 token 写入文件、提交、快捷指令截图或共享的快捷指令。
 
-在其他电脑上克隆仓库：
+### iPhone 分享入口
 
-```powershell
-git clone https://github.com/tony33-code/my-ai-memory.git
-```
+按 [iOS 快捷指令配置](docs/ios-shortcut-setup.md) 设置 **AI Inbox**。快捷指令接收 URL 或 Safari 网页，并通过 GitHub API 在仓库中创建 Markdown 文件。你需要在 GitHub 创建 token，并在自己的 iPhone 上添加快捷指令；token 不要发给他人。
+
+### Codex 整理
+
+在 Codex 中打开克隆后的目录，可以提出：
+
+- “分析 inbox 中所有未处理内容，按模板分类整理。”
+- “查找我收藏的机器人强化学习项目。”
+- “比较收藏的 VLA 项目，并标明哪些信息已核实。”
+
+完整流程见 [Codex Inbox 工作流](docs/inbox-workflow.md)。
 
 ## 目录
 
@@ -40,20 +72,20 @@ llm/         LLM、Agent、RAG 与 MCP
 papers/      论文和研究文章
 tools/       工具、库和开发环境
 reports/     按需生成的研究整理报告
-templates/   Inbox 与知识卡片模板
+templates/   Inbox、项目、X 内容和日报模板
 scripts/     本地采集命令
-docs/        快捷指令与整理工作流说明
+docs/        快捷指令设置与 Codex 整理工作流
 ```
 
 ## 数据约定
 
-- 收藏文件用 YAML Front Matter 记录 `type`、`status` 和 `created`，正文保留标题、来源、URL、捕获内容和备注。
-- 文件名使用本地时间戳，避免同一天重复收藏时覆盖文件：`YYYY-MM-DD-HHmmss-source-slug.md`。
-- V1 不抓取 X/GitHub 页面、不自动摘要、不自动分类；分享的 URL 是原始记录，分析由 Codex 按需完成。
-- 整理时按 [Codex 工作流](docs/inbox-workflow.md) 更新状态并生成分类知识卡片。Git 历史保留原始采集内容的版本。
+- Front Matter 使用 `type`、`status` 和 `created`；状态包括 `inbox`、`analyzing`、`processed`、`archived`。
+- 文件名使用本地时间：`YYYY-MM-DD-HHmmss-source-slug.md`。同一秒发生同名冲突时，CLI 会为本地文件添加序号。
+- iOS 快捷指令默认只保存链接。正文和 AI 分析由 Codex 在用户提出请求后按需处理。
+- 整理时遵循 [Codex Agent 工作流](<Codex Agent Workflow .md>) 和仓库内的 `AGENTS.md`。Git 历史保留改动记录。
 
 ## 安全
 
-- 使用 GitHub 私有仓库。
-- Fine-grained token 仅授权该仓库的 **Contents: Read and write**，设置有效期，不授予 Admin 或 Workflows 权限。
-- 不把 token 放进 Markdown、快捷指令截图、Git 提交或 `.env` 文件。若 token 曾被提交，立即在 GitHub 撤销并重新创建。
+- 仓库为私有仓库。
+- Fine-grained token 只授权该仓库的 **Contents: Read and write**，设置有效期；不要授予 Admin 或 Workflows 权限。
+- 不要把 token 提交到仓库或分享含 token 的快捷指令。若 token 暴露，立即在 GitHub 撤销并重新创建。
