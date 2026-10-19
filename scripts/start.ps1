@@ -78,7 +78,7 @@ try {
     $viewerReady = $false
     try {
         $viewerStatus = Invoke-RestMethod -Uri "$viewerUrl/api/health" -TimeoutSec 2
-        $viewerReady = $viewerStatus.status -eq 'ready' -and $viewerStatus.viewer -eq $true -and $viewerStatus.api_version -eq 3
+        $viewerReady = $viewerStatus.status -eq 'ready' -and $viewerStatus.viewer -eq $true -and $viewerStatus.api_version -eq 4
     } catch { }
     if (-not $viewerReady) {
         if ($viewerStatus -and $viewerStatus.viewer -eq $true) {
@@ -97,7 +97,7 @@ try {
             Start-Sleep -Milliseconds 500
             try {
                 $viewerStatus = Invoke-RestMethod -Uri "$viewerUrl/api/health" -TimeoutSec 2
-                if ($viewerStatus.status -eq 'ready' -and $viewerStatus.viewer -eq $true -and $viewerStatus.api_version -eq 3) { $viewerReady = $true; break }
+                if ($viewerStatus.status -eq 'ready' -and $viewerStatus.viewer -eq $true -and $viewerStatus.api_version -eq 4) { $viewerReady = $true; break }
             } catch { }
         }
     }

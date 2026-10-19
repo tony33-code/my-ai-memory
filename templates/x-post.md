@@ -39,7 +39,7 @@ archive_manifests: []
 
 ## Related Projects
 
-- 待补充
+- [关联卡片标题](tools/card-name.md)
 
 ## My Notes
 

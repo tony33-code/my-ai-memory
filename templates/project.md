@@ -50,7 +50,7 @@ archive_manifests: []
 
 ## Relation To My Research
 
-- 关联项目或主题：待补充
+- [关联卡片标题](tools/card-name.md)
 
 ## Research Value and Risks
 
