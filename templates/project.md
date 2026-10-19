@@ -1,7 +1,15 @@
 ---
 type: github
-status: processed
+status: analyzing
 created: YYYY-MM-DD
+record_kind: knowledge_card
+card_id: project-name
+subcategory: ""
+graph_include: false
+summary: ""
+key_points: []
+repositories: []
+archive_manifests: []
 ---
 
 # Project Name
@@ -17,13 +25,16 @@ created: YYYY-MM-DD
 ## Source
 
 - Repository: https://github.com/OWNER/REPOSITORY
+- Discovery URL: 原始发现链接；通过 X 发现时填写推文 URL
 - Capture record: `分类目录/采集记录文件名.md`
+- Archived code: 本地代码归档位置；未完成时标为待归档
+- Captured commit: 待核实
 - Checked: YYYY-MM-DD
 - Access: 已访问 / 部分访问 / 无法访问
 
 ## Repository Description
 
-仅记录仓库 README 或官方文档中的自述，并注明是项目自述。
+优先阅读归档 commit 的根 README；总结项目定位、主要功能、安装、使用示例和限制。仅记录实际读到的内容，注明是 README 自述，并链接固定 commit 的 README。缺项写“README 未说明”。只有需要核实实现时再查代码或其他官方文档。
 
 ## Verified Facts
 

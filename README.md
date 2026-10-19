@@ -1,92 +1,71 @@
 # My AI Memory
 
-个人 AI 研究资料的 Markdown 收集、归档和检索仓库。V1 用 GitHub 私有仓库保存原始链接，用 Codex 在用户提出请求后整理和分析。
+个人研究资料库：**Inbox 收集链接 → Codex 通过 MCP 下载、归档、整理文档与关系 → 免费嵌入 → LightRAG 存储、检索和图谱 → Codex 回查证据并回答。**
 
-## 当前状态
+## 本机使用
 
-- 仓库：[tony33-code/my-ai-memory](https://github.com/tony33-code/my-ai-memory)，私有仓库，默认分支 `main`。
-- 已有本地 Python 采集脚本 `scripts/capture.py`，可保存到本地 `inbox/`，也可用 Fine-grained token 直接提交到 GitHub。
-- iPhone 快捷指令需要在手机上按 [逐步搭建说明](docs/ios-shortcut-setup.md) 从空白创建并验收；当前没有可直接导入的 Apple 签名文件或 iCloud 分享链接。
-- V1 只保存 URL、标题、来源和时间，不抓取网页正文或自动摘要；本地脚本可推断标题，iPhone 快捷指令首版先用固定标题 `Saved Link`、来源 `Web` 和类型 `web`。
-- V2 已加入按需分析工作流和项目、X、论文/网页知识卡片模板；Codex 仅在你提出请求后分析，不会后台扫描或自动处理 Inbox。
+双击 `start.cmd` 启动本机服务并打开知识阅览页；如 LightRAG 页面要求 API Key，直接粘贴启动入口复制的本机密钥。`stop.cmd` 停止服务并保留资料。重新打开 Codex 聊天后可使用已注册的 `my_ai_memory` MCP。
 
-## 快速开始
+Codex 负责所有理解、提取关系和回答；本地仅运行免费的 BGE-M3 嵌入，不需要另外配置付费生成 API。
 
-克隆私有仓库并在 Codex 中打开：
+## 安装依赖
+
+需要 Python 3.10+ 和 Git，在项目根目录执行：
 
 ```powershell
-git clone https://github.com/tony33-code/my-ai-memory.git
-cd my-ai-memory
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
-### 本地保存链接
-
-需要 Python 3.10+，脚本只用标准库：
+- 手机收集：按 [iOS 快捷指令设置](docs/ios-shortcut-setup.md) 配置 AI Inbox，分享链接到 GitHub 的 `inbox/`。
+- 电脑收集：运行下面的采集命令，保存到本地 `inbox/`：
 
 ```powershell
-py -3 scripts/capture.py https://github.com/pollen-robotics/microduck_rl
+.\.venv\Scripts\python.exe scripts/capture.py https://github.com/OWNER/REPO
 ```
 
-文件会写入本地 `inbox/`。可通过 `--title`、`--note` 和 `--content` 提供标题、备注或随链接分享的文本。
+采集脚本支持标题、备注、分享文本和 `--push` 上传；完整参数见 `scripts/capture.py --help`。上传使用 `GITHUB_TOKEN` 和 `GITHUB_REPOSITORY` 环境变量；token 仅授权本仓库 Contents 读写，不写入资料或提交到 Git。
 
-### 直接保存到 GitHub
+## 整理与查询
 
-先创建只授权本仓库 **Contents: Read and write** 的 Fine-grained token，再在当前 PowerShell 会话中设置 `GITHUB_TOKEN` 和仓库名：
+在 Codex 中打开本项目，可以直接提出：
+
+- “整理 Inbox，下载实际内容，优先总结 GitHub README，完成归档并入库。”
+- “从知识库查找机器人强化学习项目，给出来源和未核实事项。”
+
+Codex 负责阅读、判断和调度免费开源工具。GitHub 必须保存代码并记录 commit；X 先区分项目推荐和普通图文，再保存对应主体。只将审阅后的正式 Markdown 交给 LightRAG。
+
+完整命令、下载方式和 LightRAG 部署见 [内容工作流](docs/content-workflow.md)。常用入口：
 
 ```powershell
-$secureToken = Read-Host 'GitHub fine-grained token' -AsSecureString
-$tokenPointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secureToken)
-try {
-    $env:GITHUB_TOKEN = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($tokenPointer)
-    $env:GITHUB_REPOSITORY = 'tony33-code/my-ai-memory'
-    py -3 scripts/capture.py https://github.com/pollen-robotics/microduck_rl --push
-}
-finally {
-    [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($tokenPointer)
-    Remove-Item Env:GITHUB_TOKEN -ErrorAction SilentlyContinue
-    Remove-Variable secureToken, tokenPointer -ErrorAction SilentlyContinue
-}
+.\.venv\Scripts\python.exe scripts/memory.py inbox
+.\.venv\Scripts\python.exe scripts/memory.py sync
+.\.venv\Scripts\python.exe scripts/memory.py query "有哪些相关项目？"
 ```
 
-脚本先在本地写入 Markdown，再调用 GitHub Contents API 创建远端文件；上传失败时保留本地文件。不要把 token 写入文件、提交、快捷指令截图或共享的快捷指令。
-
-### iPhone 分享入口
-
-按 [iPhone 快捷指令逐步搭建说明](docs/ios-shortcut-setup.md) 设置 **AI Inbox**。快捷指令接收 URL 或 Safari 网页，并通过 GitHub API 在仓库中创建 Markdown 文件。你需要在 GitHub 创建 token，并在自己的 iPhone 上添加快捷指令；token 不要发给他人。
-
-### Codex 整理
-
-在 Codex 中打开克隆后的目录，可以提出：
-
-- “分析 inbox 中所有未处理内容，按模板分类整理。”
-- “查找我收藏的机器人强化学习项目。”
-- “比较收藏的 VLA 项目，并标明哪些信息已核实。”
-
-按需分析规则和请求示例见 [Codex Inbox 工作流](docs/inbox-workflow.md)。
+`sync` 默认预览，`sync --apply` 才提交。服务接收不代表索引完成，须查询处理状态。
 
 ## 目录
 
 ```text
-inbox/       新收藏及待整理 Markdown（文件直接保存在此目录，不按日期建子目录）
-robotics/    机器人、VLA、控制与强化学习
-llm/         LLM、Agent、RAG 与 MCP
-papers/      论文和研究文章
-tools/       工具、库和开发环境
-reports/     按需生成的研究整理报告
-templates/   Inbox、项目、X、论文/网页知识卡片和日报模板
-scripts/     本地采集命令
-docs/        快捷指令设置与 Codex 整理工作流
+inbox/                    待整理收藏，Markdown 平铺存放
+robotics/ llm/ papers/ tools/  分类知识卡片和原始采集记录
+reports/                  按需生成的报告
+templates/                采集、卡片和原文导入模板
+scripts/                  采集、归档和知识库命令
+deploy/lightrag/           LightRAG 部署配置
+docs/                     内容工作流和 iOS 设置说明
+storage/                  代码、原文、媒体及索引，不提交 Git
 ```
 
-## 数据约定
+## 使用约定
 
-- Front Matter 使用 `type`、`status` 和 `created`；状态包括 `inbox`、`analyzing`、`processed`、`archived`。
-- 文件直接保存在 `inbox/` 根层，不按日期建子目录。文件名使用本地时间：`YYYY-MM-DD-HHmmss-source-slug.md`。同一秒发生同名冲突时，CLI 会为本地文件添加序号。
-- iOS 快捷指令默认只保存链接。正文和 AI 分析由 Codex 在用户提出请求后按需处理。
-- 整理时遵循 [项目说明与 Inbox 工作流](docs/inbox-workflow.md) 和仓库内的 `AGENTS.md`。Git 历史保留改动记录。
+- 采集只保存链接及可选分享文本；整理由用户请求触发。
+- 无法访问或归档不完整的条目留在 Inbox；完成后保留原始记录和来源。
+- 正式卡片明确区分来源自述、核实事实、分析判断与待核实项。
+- Git 保存 Markdown，`storage/` 必须单独备份；克隆本仓库不能恢复未备份的实际内容。
+- GitHub 提交和推送由用户明确要求后执行。
 
-## 安全
+## 运行状态
 
-- 仓库为私有仓库。
-- Fine-grained token 只授权该仓库的 **Contents: Read and write**，设置有效期；不要授予 Admin 或 Workflows 权限。
-- 不要把 token 提交到仓库或分享含 token 的快捷指令。若 token 暴露，立即在 GitHub 撤销并重新创建。
+已有实际项目代码归档和 README 整理样例。MCP、LightRAG 和免费本地 BGE-M3 已部署。已完成真实卡片入库、带引用的 MCP 检索、文档列表和图谱页面检查，重启后仍可检索。当前活动索引包含 30 张正式卡片、105 个实体和 90 条关系；另有 1 条登录受限网页收藏留在 Inbox。生成模型调用保持禁用。具体执行规则见 `AGENTS.md`。

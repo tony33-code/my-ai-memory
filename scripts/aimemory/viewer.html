@@ -1,0 +1,528 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>My AI Memory · 知识阅览</title>
+  <style>
+    :root{color-scheme:dark;--bg:#101821;--panel:#17232e;--panel2:#1c2a36;--line:#304252;--text:#e7eff5;--muted:#9fb0bf;--cyan:#79d3e8;--violet:#c2adff;--gold:#edc27c;--green:#8dd5aa}
+    *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}button,input,select{font:inherit}button{color:inherit}a{color:var(--cyan);overflow-wrap:anywhere}header{position:sticky;top:0;z-index:5;background:#101821f2;border-bottom:1px solid var(--line);backdrop-filter:blur(12px);padding:18px 24px 14px}header h1{font-size:22px;line-height:1.2;margin:0 0 6px}.subtitle{color:var(--muted);margin:0 0 14px}.toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.toolbar input{flex:1 1 320px;max-width:620px}.toolbar input,.toolbar select{background:var(--panel2);color:var(--text);border:1px solid #496071;border-radius:9px;padding:10px 12px}.stats{color:var(--muted);font-size:13px;margin-left:auto}.tabs{display:flex;gap:8px;margin-top:14px}.tab{background:transparent;border:1px solid transparent;border-radius:8px;padding:8px 14px;cursor:pointer;color:var(--muted)}.tab.active{background:#203746;border-color:#3b6377;color:var(--text)}[hidden]{display:none!important}
+    .library-layout{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(340px,.85fr);gap:18px;padding:18px 24px;min-height:calc(100vh - 150px)}.library-list,.detail-panel,.graph-panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;min-width:0}.library-list{padding:16px;overflow:auto;max-height:calc(100vh - 172px)}.list-heading{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin:0 0 12px}.list-heading h2,.detail-panel h2{margin:0;font-size:18px}.list-heading span{font-size:12px;color:var(--muted)}.card-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.knowledge-card{display:block;text-align:left;width:100%;background:#1b2935;border:1px solid #344958;border-radius:12px;padding:14px;cursor:pointer;transition:border-color .15s,background .15s}.knowledge-card:hover{background:#213342;border-color:#5a8398}.knowledge-card.selected{border-color:var(--cyan);box-shadow:0 0 0 1px #79d3e833 inset}.card-top{display:flex;gap:7px;align-items:flex-start;justify-content:space-between}.card-title{font-size:15px;font-weight:680;line-height:1.4;margin:0;flex:1}.badges{display:flex;gap:5px;flex-wrap:wrap;margin:9px 0}.badge{display:inline-flex;align-items:center;border:1px solid #43596a;border-radius:999px;padding:2px 8px;color:#c5d3dd;font-size:11px;white-space:nowrap}.badge.source{border-color:#42697a;color:#9ee0ed}.badge.category{border-color:#5b4e7b;color:#d4c4ff}.badge.date{color:#b6c2cc}.card-summary{color:#d5e0e8;margin:8px 0 9px;font-size:13px}.card-points{margin:0;padding-left:18px;color:#b8c7d1;font-size:12px}.card-points li+li{margin-top:3px}.detail-panel{position:sticky;top:166px;align-self:start;max-height:calc(100vh - 184px);overflow:auto;padding:20px}.detail-header{display:flex;align-items:flex-start;gap:12px;justify-content:space-between}.detail-header h2{font-size:21px;line-height:1.35}.file-link{font-size:12px;white-space:nowrap}.detail-summary{font-size:16px;color:#e7f0f5;margin:15px 0}.detail-panel h3{font-size:14px;margin:18px 0 7px}.detail-points{margin:0;padding-left:21px;color:#d6e2e9}.detail-points li+li{margin-top:6px}.meta-row{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}.source-links{display:flex;flex-direction:column;gap:4px;font-size:13px}.section-list{margin-top:18px;border-top:1px solid var(--line)}.section-list details{border-bottom:1px solid var(--line);padding:10px 0}.section-list summary{cursor:pointer;font-weight:650;color:#d9e5ed}.section-body{margin-top:10px;color:#c6d3dc;font-size:13px}.section-body p{margin:7px 0}.section-body ul,.section-body ol{padding-left:22px;margin:7px 0}.section-body li+li{margin-top:5px}.section-body blockquote{margin:8px 0;padding:6px 12px;border-left:3px solid #557a8b;color:#afc2cd;background:#1a2934}.section-body pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#111b23;padding:10px;border-radius:8px;font:12px/1.5 ui-monospace,monospace}.empty{padding:30px;text-align:center;color:var(--muted)}
+    .graph-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,390px);gap:16px;padding:18px 24px;min-height:calc(100vh - 150px)}.graph-panel{overflow:hidden;min-height:600px}.graph-panel svg{display:block;width:100%;height:calc(100vh - 190px);min-height:600px;touch-action:none}.graph-detail{padding:18px;max-height:calc(100vh - 172px);overflow:auto}.graph-detail h2{font-size:18px;margin:0 0 8px}.muted{color:var(--muted);font-size:13px}.relation{padding:9px 0;border-bottom:1px solid var(--line);font-size:13px}.relation-status{color:var(--gold);font-size:11px}.relation-evidence{display:block;font-size:11px;margin-top:3px}.related-card{display:block;width:100%;text-align:left;background:#1c2b37;border:1px solid #344958;border-radius:9px;padding:10px;margin:8px 0;cursor:pointer}.related-card:hover{border-color:var(--cyan)}.related-card strong{display:block;margin-bottom:4px}.related-card span{display:block;color:#adbdc8;font-size:12px}.graph-node{cursor:pointer}.graph-label{fill:#e3edf5;font-size:12px;pointer-events:none}.graph-edge-label{fill:#a9bdca;font-size:10px;pointer-events:none}
+    @media(max-width:980px){.library-layout{grid-template-columns:minmax(0,1fr) minmax(300px,.85fr)}.graph-layout{grid-template-columns:minmax(0,1fr) 320px}}
+    @media(max-width:720px){header{position:static;padding:16px}.stats{width:100%;margin-left:0}.library-layout,.graph-layout{display:flex;flex-direction:column;padding:12px;min-height:0}.library-list{max-height:none;overflow:visible}.card-grid{grid-template-columns:1fr}.detail-panel,.graph-detail{position:static;max-height:none}.graph-panel{min-height:55vh}.graph-panel svg{height:55vh;min-height:400px}.graph-layout aside{order:2}}
+  </style>
+  <style>
+    .graph-workspace{padding:18px 24px 30px}.graph-explorer-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:16px}.graph-scope{background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:9px 13px;cursor:pointer;color:var(--muted)}.graph-scope.active{background:#203746;border-color:#3b7186;color:var(--text)}.graph-control{background:var(--panel2);color:var(--text);border:1px solid #496071;border-radius:9px;padding:9px 12px}.graph-control-label{color:var(--muted);font-size:12px}.graph-overview-intro{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin:0 0 16px;padding:16px 18px;border:1px solid var(--line);border-radius:13px;background:linear-gradient(120deg,#192a36,#17232e)}.graph-overview-intro h2{font-size:18px;margin:0 0 4px}.graph-overview-intro p{color:var(--muted);font-size:13px;margin:0}.graph-overview-metrics{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}.graph-metric{background:#213441;border:1px solid #385162;border-radius:999px;padding:5px 10px;color:#c8dae4;font-size:12px;white-space:nowrap}.shared-section,.graph-category-group{background:var(--panel);border:1px solid var(--line);border-radius:13px;padding:16px;margin:14px 0}.shared-section{border-color:#3d6976;background:linear-gradient(120deg,#192d38,#17232e)}.graph-section-heading{display:flex;align-items:baseline;gap:9px;margin:0 0 12px}.graph-section-heading h3{font-size:15px;margin:0}.graph-section-heading span{font-size:12px;color:var(--muted)}.shared-link-card{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:12px}.shared-card-button,.graph-card-button{width:100%;text-align:left;background:#1c2b37;border:1px solid #344958;border-radius:10px;padding:12px;cursor:pointer;color:var(--text);transition:border-color .15s,background .15s}.shared-card-button:hover,.graph-card-button:hover{background:#213746;border-color:var(--cyan)}.shared-card-button strong,.graph-card-button strong{display:block;line-height:1.4}.shared-card-button span,.graph-card-button span{display:block;color:#adbdc8;font-size:12px;margin-top:5px}.shared-concept{max-width:180px;padding:8px 12px;border-radius:999px;background:#183d4a;border:1px solid #4b92a5;color:#c8f2fa;text-align:center;font-size:12px}.graph-card-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}.graph-card-button{min-height:112px;display:flex;flex-direction:column;align-items:stretch}.graph-card-button .graph-card-summary{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;flex:1}.graph-card-button .graph-card-stats{color:#9db2c0;font-size:11px;margin-top:9px}.graph-empty{padding:24px;text-align:center;color:var(--muted)}.graph-local-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:15px 17px;border-bottom:1px solid var(--line)}.graph-local-head h2{font-size:17px;margin:0}.graph-local-head p{font-size:12px;color:var(--muted);margin:4px 0 0}.graph-reset{border:1px solid #435b6c;background:#21313d;border-radius:8px;padding:6px 10px;cursor:pointer;white-space:nowrap}.graph-panel svg{background:radial-gradient(ellipse at center,#192a36 0,#141f29 72%);border-radius:0 0 13px 13px}.graph-node circle{transition:opacity .15s,stroke .15s,fill .15s}.graph-node:hover circle,.graph-node.selected circle{stroke:#e4f5fb!important;stroke-width:3!important}.graph-node.dim{opacity:.2}.graph-node.selected circle{fill:#f0c979!important}.graph-label{opacity:0;transition:opacity .12s}.graph-node:hover .graph-label,.graph-node.selected .graph-label{opacity:1}.graph-edge{transition:opacity .15s}.graph-entity-index{padding:12px 15px 15px;border-top:1px solid var(--line)}.graph-entity-index h3{font-size:12px;color:var(--muted);margin:0 0 8px}.graph-entity-chips{display:flex;flex-wrap:wrap;gap:6px}.graph-entity-chip{border:1px solid #3b5060;background:#1b2b36;border-radius:999px;padding:5px 9px;font-size:11px;cursor:pointer;color:#c5d2dc}.graph-entity-chip:hover,.graph-entity-chip.active{border-color:var(--cyan);color:#e5f7fa;background:#1e3c49}.graph-detail .detail-summary{font-size:13px}.graph-detail .detail-points{font-size:12px}.graph-detail h3{font-size:13px}.relation{line-height:1.5}.relation strong{color:#e5eef4}.relation-status{display:inline-block;margin-left:6px}.relation-evidence{margin-left:0}.graph-no-node{padding:24px;color:var(--muted);text-align:center}
+    .graph-overview-metrics{justify-content:flex-start;margin:0 0 12px}.detail-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}.read-toggle{border:1px solid #496071;background:#20323e;color:#d9e8ef;border-radius:8px;padding:6px 9px;font-size:12px;cursor:pointer;white-space:nowrap}.read-toggle:hover{border-color:var(--cyan)}.read-toggle.is-read{border-color:#4f816b;background:#20372f;color:#bde8cd}.badge.read{border-color:#4f816b;color:#bde8cd}.badge.unread{border-color:#795d38;color:#f1ce93}.graph-read-badge{font-size:11px;color:#9fb0bf;margin-top:5px}
+    @media(max-width:980px){.graph-overview-intro{flex-direction:column}.graph-overview-metrics{justify-content:flex-start}}
+    @media(max-width:720px){.graph-workspace{padding:12px}.graph-explorer-bar{align-items:stretch}.graph-scope{flex:1}.graph-control-label{width:100%}.graph-overview-intro{padding:14px}.shared-link-card{grid-template-columns:1fr}.shared-concept{justify-self:center}.graph-local-head{padding:12px}.graph-layout{display:flex;flex-direction:column}.graph-panel{min-height:0}.graph-panel svg{height:52vh;min-height:360px}.graph-detail{max-height:none}.graph-entity-index{padding:10px}}
+  </style>
+  <style>
+    .badge.subcategory{border-color:#446879;color:#a9d8e5}.graph-subcategory-group+.graph-subcategory-group{margin-top:16px}.graph-subcategory-heading{font-size:13px;color:#b8c8d2;margin:0 0 9px;font-weight:650}
+  </style>
+  <style>
+    .detail-actions{align-items:center}.return-button,.delete-button,.dialog-button{border:1px solid #496071;background:#20323e;color:#d9e8ef;border-radius:8px;padding:6px 9px;font-size:12px;cursor:pointer;white-space:nowrap}.return-button:hover{border-color:var(--cyan)}.delete-button{border-color:#8e4c4c;background:#44292c;color:#ffdada}.delete-button:hover:not(:disabled){background:#613238;border-color:#d17a7a}.delete-button:disabled{opacity:.48;cursor:not-allowed}.graph-local-actions{display:flex;gap:8px;align-items:center}.delete-dialog{width:min(520px,calc(100vw - 28px));border:1px solid #536b7b;border-radius:14px;background:var(--panel);color:var(--text);padding:22px;box-shadow:0 20px 70px #0009}.delete-dialog::backdrop{background:#070c11c9;backdrop-filter:blur(3px)}.delete-dialog h2{font-size:18px;margin:0 0 10px}.delete-dialog p{font-size:13px;color:#c5d2dc;margin:8px 0}.delete-dialog .delete-impact{padding:10px 12px;background:#1e2d38;border:1px solid var(--line);border-radius:9px}.delete-dialog-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}.dialog-button:disabled{opacity:.5;cursor:not-allowed}.delete-status{min-height:20px;color:var(--gold)}
+    .delete-progress-banner{position:fixed;right:18px;bottom:18px;z-index:9;display:flex;align-items:center;gap:12px;max-width:min(620px,calc(100vw - 36px));padding:10px 12px;background:#1e2d38;border:1px solid #496071;border-radius:10px;box-shadow:0 8px 28px #0008;color:var(--text);font-size:13px}.delete-progress-banner button{flex:none;border:1px solid #496071;background:#20323e;color:#d9e8ef;border-radius:7px;padding:5px 8px;font-size:12px;cursor:pointer}.delete-progress-banner button:hover{border-color:var(--cyan)}
+  </style>
+  <style>
+    .trash-open{border:1px solid #496071;background:#20323e;color:#d9e8ef;border-radius:9px;padding:9px 12px;cursor:pointer;white-space:nowrap}.trash-open:hover{border-color:var(--cyan)}
+    .trash-workspace{max-width:1320px;margin:18px auto 40px;padding:0 20px}.trash-page-head{display:flex;align-items:center;gap:14px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding:0 0 16px}.trash-page-title{display:flex;align-items:baseline;gap:12px;flex:1;min-width:180px}.trash-page-title h2{font-size:22px;margin:0}.trash-count{color:var(--muted);font-size:13px}
+    .trash-back,.trash-danger,.trash-restore,.trash-pagination button{border:1px solid #496071;background:#20323e;color:#d9e8ef;border-radius:8px;padding:8px 11px;font-size:13px;cursor:pointer}.trash-back:hover,.trash-pagination button:hover:not(:disabled){border-color:var(--cyan)}.trash-danger,.trash-entry-actions button{border-color:#8e4c4c;background:#44292c;color:#ffdada}.trash-danger:hover:not(:disabled),.trash-entry-actions button:hover:not(:disabled){background:#613238;border-color:#d17a7a}.trash-back:disabled,.trash-danger:disabled,.trash-restore:disabled,.trash-pagination button:disabled,.trash-entry-actions button:disabled{opacity:.48;cursor:not-allowed}
+    .trash-tools{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:16px 0 8px}.trash-tools input{flex:1;min-width:min(320px,100%);max-width:620px}.trash-page-size{display:flex;align-items:center;gap:7px;color:var(--muted);font-size:13px}.trash-page-size select{background:#17232e;color:var(--text);border:1px solid var(--line);border-radius:7px;padding:7px}.trash-pagination{display:flex;align-items:center;gap:8px;margin-left:auto}.trash-pagination span{font-size:12px;color:var(--muted);white-space:nowrap}
+    .trash-note{font-size:12px;color:var(--muted);margin:8px 0 12px}.trash-status{min-height:20px;color:var(--gold);font-size:13px;margin:4px 0 8px}.trash-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(420px,100%),1fr));gap:12px}.trash-entry{border:1px solid var(--line);background:#1b2935;border-radius:10px;padding:14px;min-width:0}.trash-entry h3{font-size:14px;margin:0 0 7px;overflow-wrap:anywhere}.trash-entry p{font-size:12px;color:#bdcbd5;margin:5px 0;overflow-wrap:anywhere}.trash-entry-actions{display:flex;justify-content:flex-end;margin-top:10px}.trash-entry-actions button{border:1px solid #8e4c4c;border-radius:8px;padding:7px 10px;font-size:12px;cursor:pointer}.trash-entry-actions .trash-restore{border-color:#416e62;background:#203b36;color:#d9f5e9}.trash-entry-actions .trash-restore:hover:not(:disabled){border-color:#6da78f;background:#285047}
+    @media(max-width:640px){.trash-workspace{padding:0 12px}.trash-tools{align-items:stretch}.trash-tools input{max-width:none}.trash-pagination{width:100%;margin-left:0;justify-content:flex-end}.trash-page-head{align-items:flex-start}.trash-page-title{order:-1;width:100%}}
+  </style>
+  <style>
+    body.global-graph-active header .toolbar{display:none}
+    body.global-graph-active header{padding-top:12px;padding-bottom:10px}
+    body.global-graph-active header h1{font-size:19px;margin-bottom:2px}
+    #graph-view.is-global{display:flex;flex-direction:column;min-height:calc(100vh - 104px);padding:0;background:#303136}
+    #graph-view.is-global .graph-explorer-bar{flex:none;margin:0;padding:9px 16px;background:#171819;border-bottom:1px solid #34373b}
+    #graph-view.is-global .graph-scope{border-radius:4px;padding:7px 11px}
+    #graph-view.is-global .graph-scope.active{background:#2d3538;border-color:#4d6870}
+    .graph-global-panel{position:relative;flex:1;min-height:520px;overflow:hidden;background:#303136}
+    .graph-global-panel svg{position:absolute;inset:0;display:block;width:100%;height:100%;min-height:0;background:#303136;touch-action:none;cursor:grab}
+    .graph-global-panel svg:active{cursor:grabbing}
+    .graph-global-meta{position:absolute;z-index:1;left:18px;top:13px;display:flex;align-items:center;gap:18px;pointer-events:none;color:#d1d3d5;font-size:12px;text-shadow:0 1px 3px #111}
+    .graph-global-meta strong{font-size:14px;font-weight:600}
+    .graph-global-meta span{color:#aeb2b7}
+    .graph-global-legend{display:flex;gap:12px;align-items:center}
+    .graph-global-legend span{display:inline-flex;gap:6px;align-items:center}
+    .graph-legend-dot{width:8px;height:8px;border-radius:50%;display:inline-block}
+    .graph-legend-hub{background:#f4eb00}.graph-legend-leaf{background:#a78bfa}
+    .graph-global-hint{position:absolute;z-index:1;left:18px;bottom:13px;color:#aeb2b7;font-size:11px;text-shadow:0 1px 3px #111;pointer-events:none}
+    .graph-global-empty{position:absolute;inset:50% auto auto 50%;transform:translate(-50%,-50%);color:#b7bbc0;text-align:center}
+    .global-edge{stroke:#438b9b;stroke-width:1;stroke-opacity:.45;pointer-events:none;transition:stroke-opacity .14s,stroke-width .14s}
+    .global-edge.is-active{stroke-opacity:.92;stroke-width:1.7}
+    .global-node{cursor:pointer;outline:none;transition:opacity .14s}
+    .global-node circle{stroke:#303136;stroke-width:1.5;transition:stroke .14s,stroke-width .14s}
+    .global-node:hover circle,.global-node.selected circle{stroke:#f4f3e8;stroke-width:2.5}
+    .global-node .global-label{fill:#e0e1e2;font-size:11px;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;pointer-events:none;paint-order:stroke;stroke:#303136;stroke-width:2.5px;stroke-linejoin:round}
+    .global-node.dim{opacity:.17}
+    .global-node.dim .global-label{opacity:.25}
+    .global-node.neighbor .global-label,.global-node.selected .global-label{fill:#fff;opacity:1}
+    .graph-global-detail{position:absolute;z-index:2;top:48px;right:16px;width:min(360px,calc(100% - 32px));max-height:calc(100% - 96px);overflow:auto;padding:16px;background:#191b1eeF;border:1px solid #56616a;border-radius:8px;box-shadow:0 12px 36px #0008;color:#e1e4e6}
+    .graph-global-detail h2{font-size:16px;margin:0 0 5px;line-height:1.35}
+    .graph-global-detail .muted{font-size:11px}
+    .graph-global-detail .relation{font-size:12px;border-bottom-color:#363b40}
+    .graph-global-detail .relation-evidence{font-size:11px}
+    .global-card-link{display:block;width:100%;margin:8px 0;padding:8px 10px;text-align:left;background:#25292d;border:1px solid #40474d;border-radius:6px;color:#e2e5e7;cursor:pointer}
+    .global-card-link:hover{border-color:#78bdca}
+    .global-card-link small{display:block;margin-top:3px;color:#aeb8bc}
+    #graph-view.is-global:fullscreen{width:100vw;height:100vh;min-height:0;padding:0}
+    #graph-view.is-global:fullscreen .graph-global-panel{min-height:0}
+    #graph-view.is-global:fullscreen .graph-global-meta{top:12px}
+    @media(max-width:720px){body.global-graph-active header{padding:12px}.graph-global-panel{min-height:60vh}.graph-global-meta{left:12px;top:10px;display:block}.graph-global-meta .graph-global-legend{margin-top:5px}.graph-global-hint{left:12px;bottom:10px}.graph-global-detail{top:55px;right:10px;width:min(340px,calc(100% - 20px))}#graph-view.is-global .graph-explorer-bar{padding:8px;gap:6px}#graph-view.is-global .graph-scope{font-size:12px;padding:7px 8px}}
+  </style>
+</head>
+<body>
+  <header>
+    <h1 id="page-title">My AI Memory · 知识阅览</h1>
+    <div class="toolbar">
+      <input id="search" type="search" placeholder="搜索标题、摘要、要点或正文" aria-label="搜索知识卡片">
+      <select id="category-filter" aria-label="按分类筛选"><option value="">全部分类</option></select>
+      <select id="subcategory-filter" aria-label="按细分分类筛选" hidden><option value="">全部细分分类</option></select>
+      <select id="source-filter" aria-label="按来源筛选"><option value="">全部来源</option></select>
+      <select id="read-filter" aria-label="按阅读状态筛选"><option value="">阅读状态：全部</option><option value="unread">未读</option><option value="read">已读</option></select>
+      <button id="trash-open" class="trash-open" type="button">回收站</button>
+      <span id="stats" class="stats"></span>
+    </div>
+    <nav class="tabs" aria-label="知识视图">
+      <button id="library-tab" class="tab active" type="button">知识卡片</button>
+      <button id="graph-tab" class="tab" type="button">关系图</button>
+    </nav>
+  </header>
+
+  <div id="delete-progress-banner" class="delete-progress-banner" role="status" hidden><span id="delete-progress-summary"></span><button id="delete-progress-open" type="button">查看进度</button></div>
+
+  <main id="library-view" class="library-layout">
+    <section class="library-list" aria-label="知识卡片列表">
+      <div class="list-heading"><h2>收藏内容</h2><span id="result-count"></span></div>
+      <div id="card-grid" class="card-grid"></div>
+    </section>
+    <article id="card-detail" class="detail-panel" aria-live="polite"></article>
+  </main>
+
+  <main id="graph-view" class="graph-workspace" hidden>
+    <div class="graph-explorer-bar">
+      <button id="graph-global-tab" class="graph-scope active" type="button">全局关系图</button>
+      <button id="graph-overview-tab" class="graph-scope" type="button">跨收藏总览</button>
+      <button id="graph-local-tab" class="graph-scope" type="button">单卡关系</button>
+      <label class="graph-control-label" for="graph-category-filter">总览分类</label>
+      <select id="graph-category-filter" class="graph-control" aria-label="关系图分类筛选"><option value="">全部分类</option></select>
+      <label class="graph-control-label" for="graph-subcategory-filter" hidden>细分分类</label>
+      <select id="graph-subcategory-filter" class="graph-control" aria-label="关系图细分分类筛选" hidden><option value="">全部细分分类</option></select>
+      <label id="graph-card-select-label" class="graph-control-label" for="graph-card-select" hidden>打开卡片</label>
+      <select id="graph-card-select" class="graph-control" aria-label="选择知识卡片"><option value="">选择一张卡片</option></select>
+      <button id="graph-global-reset" class="graph-reset" type="button" hidden>重置视图</button>
+      <button id="graph-fullscreen" class="graph-reset" type="button" hidden>全屏</button>
+    </div>
+    <section id="graph-overview" aria-label="跨收藏关系总览"></section>
+    <section id="graph-global-view" class="graph-global-panel" aria-label="全局知识关系图" hidden>
+      <div class="graph-global-meta"><strong>知识关系图谱</strong><span id="graph-global-stats"></span><div class="graph-global-legend"><span><i class="graph-legend-dot graph-legend-hub"></i>多关系实体</span><span><i class="graph-legend-dot graph-legend-leaf"></i>其他实体</span></div></div>
+      <svg id="graph-global-svg" viewBox="0 0 1400 900" role="img" aria-label="全部已整理知识卡片的实体关系图"><g id="graph-global-scene"></g></svg>
+      <div id="graph-global-empty" class="graph-global-empty" hidden></div>
+      <aside id="graph-global-detail" class="graph-global-detail" aria-live="polite" hidden></aside>
+      <div class="graph-global-hint">拖动空白区域平移 · 滚轮缩放 · 点击节点查看关系</div>
+    </section>
+    <section id="graph-local" class="graph-layout" aria-label="单卡实体关系" hidden>
+      <div class="graph-panel">
+        <div class="graph-local-head"><div><h2 id="graph-card-title">选择一张知识卡片</h2></div><div class="graph-local-actions"><button id="graph-back" class="return-button" type="button">返回上一级</button><button id="graph-reset" class="graph-reset" type="button">重置视图</button></div></div>
+        <svg id="graph" viewBox="0 0 900 700" role="img" aria-label="单张知识卡片实体关系图"><defs><marker id="graph-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L8,4 L0,8 z" fill="#66899d"></path></marker></defs><g id="scene"></g></svg>
+        <div class="graph-entity-index"><h3>本卡片实体</h3><div id="graph-entity-chips" class="graph-entity-chips"></div></div>
+      </div>
+      <aside class="graph-panel graph-detail">
+        <h2 id="graph-title">实体详情</h2>
+        <div id="graph-detail"></div>
+      </aside>
+    </section>
+  </main>
+
+  <dialog id="delete-dialog" class="delete-dialog" aria-labelledby="delete-dialog-title">
+    <h2 id="delete-dialog-title">确认删除知识卡片</h2>
+    <p id="delete-dialog-name"></p>
+    <p id="delete-dialog-impact" class="delete-impact"></p>
+    <p>卡片、未被其他卡片共享的采集记录和来源归档会一起移入回收站。只有这张卡片支持的关系会移除；其他卡片仍引用的实体与共享来源会保留。LightRAG 新索引成功后，删除才算完成。</p>
+    <p id="delete-status" class="delete-status" aria-live="polite"></p>
+    <div class="delete-dialog-actions"><button id="delete-cancel" class="dialog-button" type="button">取消</button><button id="delete-confirm" class="delete-button" type="button">确认删除</button><button id="delete-close" class="dialog-button" type="button" hidden>关闭</button></div>
+  </dialog>
+
+  <main id="trash-view" class="trash-workspace" hidden>
+    <div class="trash-page-head">
+      <button id="trash-back" class="trash-back" type="button">← 返回知识库</button>
+      <div class="trash-page-title"><h2 id="trash-title">回收站</h2><span id="trash-count" class="trash-count"></span></div>
+      <button id="trash-empty" class="trash-danger" type="button">清空回收站</button>
+    </div>
+    <div class="trash-tools">
+      <input id="trash-search" type="search" placeholder="搜索卡片标题、原位置或来源路径" aria-label="搜索回收站">
+      <label class="trash-page-size">每页<select id="trash-page-size" aria-label="每页条目数"><option value="20">20</option><option value="50">50</option><option value="100">100</option></select>项</label>
+      <div class="trash-pagination"><span id="trash-page-label"></span><button id="trash-prev" type="button">上一页</button><button id="trash-next" type="button">下一页</button></div>
+    </div>
+    <p class="trash-note">恢复会将卡片和已收纳的独占来源移回原位置，并重建关系图与 LightRAG 索引；若原位置已有内容，恢复会停止且不会覆盖。</p>
+    <p id="trash-status" class="trash-status" aria-live="polite"></p>
+    <div id="trash-list" class="trash-list" aria-live="polite"></div>
+  </main>
+
+  <script>
+    const data=__GRAPH_DATA__;
+    const ns='http://www.w3.org/2000/svg';
+    const byPath=new Map(data.cards.map(card=>[card.path,card]));
+    const readStorageKey='my-ai-memory:read-cards:v1';
+    const readPaths=(()=>{try{const stored=JSON.parse(localStorage.getItem(readStorageKey)||'[]');return new Set(Array.isArray(stored)?stored.filter(path=>byPath.has(path)):[])}catch{return new Set()}})();
+    const isRead=card=>readPaths.has(typeof card==='string'?card:card.path);
+    const titleOf=card=>((card.text.match(/^#\s+(.+)$/m)||[])[1]||card.path.split('/').pop().replace(/\.md$/,''));
+    const metaOf=card=>card.metadata||{};
+    const categoryOf=card=>card.path.split('/')[0];
+    const subcategoryOf=card=>String(metaOf(card).subcategory||'').trim();
+    const typeName=type=>({github:'GitHub 项目',x:'X 收藏',web:'网页收藏'}[type]||type||'来源未标记');
+    const categoryName=name=>({robotics:'机器人',llm:'LLM 与 Agent',papers:'论文与研究',tools:'工具与软件'}[name]||name);
+    const statusName=status=>({verified:'已核实',source_claim:'来源自述',analysis:'分析判断'}[status]||status||'未标记');
+    const entityTypeName=type=>({project:'项目',concept:'概念',tool:'工具',hardware:'硬件',workflow:'流程',platform:'平台',post:'推文',x_post:'推文',service:'服务',collection:'集合',feature:'功能',article:'文章',person:'人物',company:'机构',model:'模型'}[type]||type||'实体');
+    const searchText=card=>[titleOf(card),card.path,card.text,metaOf(card).summary,(metaOf(card).key_points||[]).join(' ')].join(' ').toLowerCase();
+    const orderedCards=[...data.cards].sort((a,b)=>(metaOf(b).created||'').localeCompare(metaOf(a).created||'')||titleOf(a).localeCompare(titleOf(b),'zh-CN'));
+    let selectedCard=orderedCards[0]||null;
+    let viewHistory=[];
+    let pendingDeleteCard=null;
+    let activeDeletePath=null;
+    let activeTrashJob=false;
+    let trashEntries=[];
+    let trashPage=1;
+    let primaryView="library";
+    let deleteStartState=null;
+    const routeRestoreKey='my-ai-memory:restore-view-after-delete:v1';
+    const managementApiAvailable=location.protocol==='http:'&&location.hostname==='127.0.0.1'&&location.port==='8762';
+
+    function captureViewState(){return {view:document.querySelector('#library-view').hidden?'graph':'library',graphMode,graphCardPath,selectedCardPath:selectedCard?.path||'',search:document.querySelector('#search').value,category:document.querySelector('#category-filter').value,subcategory:document.querySelector('#subcategory-filter').value,source:document.querySelector('#source-filter').value,read:document.querySelector('#read-filter').value,graphCategory:graphCategoryFilter.value,graphSubcategory:graphSubcategoryFilter.value,libraryScroll:document.querySelector('.library-list').scrollTop,graphScroll:document.querySelector('#graph-view').scrollTop}}
+    function pushCurrentView(){viewHistory.push(captureViewState());if(viewHistory.length>30)viewHistory.shift()}
+    function setTabView(view){const graph=view==='graph';primaryView=graph?'graph':'library';document.querySelector('#library-view').hidden=graph;document.querySelector('#graph-view').hidden=!graph;document.querySelector('#library-tab').classList.toggle('active',!graph);document.querySelector('#graph-tab').classList.toggle('active',graph);document.body.classList.toggle('global-graph-active',graph&&graphMode==='global')}
+    function applyPageRoute(){const trash=location.hash==='#trash';document.querySelector('#trash-view').hidden=!trash;document.querySelector('header .toolbar').hidden=trash;document.querySelector('header .tabs').hidden=trash;document.querySelector('#page-title').textContent=trash?'My AI Memory · 回收站':'My AI Memory · 知识阅览';if(trash){document.body.classList.remove('global-graph-active');const notice=sessionStorage.getItem('my-ai-memory:trash-notice:v1');if(notice){document.querySelector('#trash-status').textContent=notice;sessionStorage.removeItem('my-ai-memory:trash-notice:v1')}document.querySelector('#library-view').hidden=true;document.querySelector('#graph-view').hidden=true;refreshTrash()}else setTabView(primaryView)}
+    function navigateToTrash(){const clear=document.querySelector('#trash-empty');clear.textContent='清空回收站';delete clear.dataset.armed;if(location.hash==='#trash')refreshTrash();else location.hash='trash'}
+    function leaveTrashPage(){if(location.hash==='#trash'){history.replaceState(null,'',location.pathname+location.search);applyPageRoute()}else setTabView(primaryView)}
+    function restoreViewState(state){
+      if(!state)return;const category=document.querySelector('#category-filter'),subcategory=document.querySelector('#subcategory-filter'),source=document.querySelector('#source-filter'),read=document.querySelector('#read-filter');
+      document.querySelector('#search').value=state.search||'';category.value=[...category.options].some(option=>option.value===state.category)?state.category:'';updateSubcategoryFilter(subcategory,null,category.value);subcategory.value=[...subcategory.options].some(option=>option.value===state.subcategory)?state.subcategory:'';source.value=[...source.options].some(option=>option.value===state.source)?state.source:'';read.value=state.read||'';
+      graphCategoryFilter.value=[...graphCategoryFilter.options].some(option=>option.value===state.graphCategory)?state.graphCategory:'';updateSubcategoryFilter(graphSubcategoryFilter,graphSubcategoryFilter.previousElementSibling,graphCategoryFilter.value);graphSubcategoryFilter.value=[...graphSubcategoryFilter.options].some(option=>option.value===state.graphSubcategory)?state.graphSubcategory:'';
+      selectedCard=byPath.get(state.selectedCardPath)||null;renderLibrary();renderGraphOverview();setTabView(state.view==='graph'?'graph':'library');
+      if(state.view==='graph'&&state.graphMode==='local'&&byPath.has(state.graphCardPath)){graphCardPath=state.graphCardPath;graphCardSelect.value=graphCardPath;setGraphMode('local')}else if(state.view==='graph'){graphCardPath='';graphCardSelect.value='';setGraphMode(state.graphMode==='overview'?'overview':'global')}
+      document.querySelector('.library-list').scrollTop=state.libraryScroll||0;document.querySelector('#graph-view').scrollTop=state.graphScroll||0;
+    }
+    function goBack(){if(viewHistory.length){restoreViewState(viewHistory.pop());return}if(graphMode==='local'){setGraphMode('overview');return}if(!document.querySelector('#library-view').hidden){const list=document.querySelector('.library-list');list.scrollIntoView({behavior:'smooth',block:'start'});document.querySelector('.knowledge-card.selected')?.scrollIntoView({behavior:'smooth',block:'nearest'})}}
+
+    function safeLink(value,label){
+      if(typeof value!=='string')return null;
+      try{const url=new URL(value);if(!['http:','https:'].includes(url.protocol))return null;const a=document.createElement('a');a.href=url.href;a.textContent=label||value;a.target='_blank';a.rel='noopener noreferrer';return a}catch{return null}
+    }
+    function appendInline(parent,text){
+      const pattern=/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g;let last=0,match;
+      while((match=pattern.exec(text))){parent.append(document.createTextNode(text.slice(last,match.index)));const link=safeLink(match[2],match[1]);if(link)parent.append(link);else parent.append(document.createTextNode(match[0]));last=pattern.lastIndex}
+      parent.append(document.createTextNode(text.slice(last)));
+    }
+    function renderMarkdown(target,source){
+      const lines=(source||'').split(/\r?\n/);let paragraph=[],list=null,listType='',code=false,codeLines=[];
+      const flushParagraph=()=>{if(!paragraph.length)return;const p=document.createElement('p');appendInline(p,paragraph.join(' '));target.append(p);paragraph=[]};
+      const flushList=()=>{if(!list)return;target.append(list);list=null;listType=''};
+      const flushCode=()=>{const pre=document.createElement('pre');pre.textContent=codeLines.join('\n');target.append(pre);codeLines=[]};
+      for(const line of lines){
+        if(/^\s*```/.test(line)){flushParagraph();flushList();if(code){flushCode();code=false}else code=true;continue}
+        if(code){codeLines.push(line);continue}
+        const bullet=line.match(/^\s*[-*+]\s+(.+)/),number=line.match(/^\s*\d+[.)]\s+(.+)/);
+        if(bullet||number){flushParagraph();const kind=bullet?'ul':'ol';if(!list||listType!==kind){flushList();list=document.createElement(kind);listType=kind}const li=document.createElement('li');appendInline(li,(bullet||number)[1]);list.append(li);continue}
+        flushList();
+        const subheading=line.match(/^\s*#{3,6}\s+(.+)/);if(subheading){flushParagraph();const h=document.createElement('h4');h.textContent=subheading[1];target.append(h);continue}
+        if(/^\s*>/.test(line)){flushParagraph();const q=document.createElement('blockquote');appendInline(q,line.replace(/^\s*>\s?/,''));target.append(q);continue}
+        if(/^\s*\|/.test(line)){flushParagraph();const p=document.createElement('pre');p.textContent=line;target.append(p);continue}
+        if(!line.trim()){flushParagraph();continue}
+        paragraph.push(line.trim());
+      }
+      if(code)flushCode();flushParagraph();flushList();
+    }
+    function parseSections(text){
+      const body=(text||'').replace(/```knowledge-graph[\s\S]*?```/g,'').replace(/^#\s+.+(?:\r?\n|$)/,'');
+      const matches=[...body.matchAll(/^##\s+(.+)\r?\n/gm)],sections=[];
+      for(let i=0;i<matches.length;i++){const start=matches[i].index+matches[i][0].length,end=i+1<matches.length?matches[i+1].index:body.length;sections.push({title:matches[i][1].trim(),text:body.slice(start,end).trim()})}
+      return sections.filter(section=>section.text&&!/^(?:Graph Relations|Knowledge Graph)$/i.test(section.title));
+    }
+    function fillFilters(){
+      const categories=[...new Set(data.cards.map(categoryOf))].sort();
+      const sources=[...new Set(data.cards.map(card=>metaOf(card).type).filter(Boolean))].sort();
+      const category=document.querySelector('#category-filter'),source=document.querySelector('#source-filter');
+      for(const value of categories){const option=document.createElement('option');option.value=value;option.textContent=categoryName(value);category.append(option)}
+      for(const value of sources){const option=document.createElement('option');option.value=value;option.textContent=typeName(value);source.append(option)}
+      updateSubcategoryFilter(document.querySelector('#subcategory-filter'),null,'');
+    }
+    function subcategoriesFor(category){return [...new Set(data.cards.filter(card=>!category||categoryOf(card)===category).map(subcategoryOf).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'zh-CN'))}
+    function updateSubcategoryFilter(select,label,category){
+      const previous=select.value,values=subcategoriesFor(category);select.replaceChildren();const all=document.createElement('option');all.value='';all.textContent='全部细分分类';select.append(all);
+      for(const value of values){const option=document.createElement('option');option.value=value;option.textContent=value;select.append(option)}
+      select.value=values.includes(previous)?previous:'';const visible=values.length>0;select.hidden=!visible;if(label)label.hidden=!visible;
+    }
+    function makeBadge(label,kind=''){const span=document.createElement('span');span.className=`badge ${kind}`;span.textContent=label;return span}
+    function relationImpactFor(card){const nodes=data.nodes.filter(node=>(node.cards||[]).includes(card.path));const shared=nodes.filter(node=>(node.cards||[]).some(path=>path!==card.path));return {edges_removed:data.edges.filter(edge=>edge.card===card.path).length,unique_entities_removed:nodes.length-shared.length,shared_entities_retained:shared.length}}
+    function makeBackButton(){const button=document.createElement('button');button.type='button';button.className='return-button';button.textContent='返回上一级';button.addEventListener('click',goBack);return button}
+    function setDeleteButtonsDisabled(disabled){document.querySelectorAll('.delete-button').forEach(button=>{button.disabled=disabled||!managementApiAvailable||activeTrashJob})}
+    function setDeleteStatus(message){document.querySelector('#delete-status').textContent=message;const summary=document.querySelector('#delete-progress-summary');if(!document.querySelector('#delete-progress-banner').hidden)summary.textContent=message}
+    function makeDeleteButton(card){const button=document.createElement('button');button.type='button';button.className='delete-button';button.textContent='删除';button.disabled=!managementApiAvailable||activeDeletePath!==null||activeTrashJob;button.title=managementApiAvailable?'点击后查看影响，再确认删除':'请运行 start.cmd，并从本机知识阅览页使用删除';button.addEventListener('click',()=>requestDelete(card));return button}
+    function requestDelete(card){if(!managementApiAvailable||activeDeletePath!==null||activeTrashJob||pendingDeleteCard)return;pendingDeleteCard=card;const impact=relationImpactFor(card),dialog=document.querySelector('#delete-dialog'),confirm=document.querySelector('#delete-confirm'),cancel=document.querySelector('#delete-cancel'),close=document.querySelector('#delete-close'),banner=document.querySelector('#delete-progress-banner');document.querySelector('#delete-dialog-title').textContent='确认删除知识卡片';document.querySelector('#delete-dialog-name').textContent=`${titleOf(card)}（${card.path}）`;document.querySelector('#delete-dialog-impact').textContent=`将移除 ${impact.edges_removed} 条本卡关系和 ${impact.unique_entities_removed} 个仅由本卡引用的实体；${impact.shared_entities_retained} 个仍被其他卡片引用的实体会保留。`;setDeleteStatus('确认后将开始删除，并在后台更新本地图谱与 LightRAG 索引。');banner.hidden=true;confirm.hidden=false;confirm.disabled=false;confirm.textContent='确认删除';cancel.hidden=false;cancel.disabled=false;close.hidden=true;confirm.onclick=()=>{const selected=pendingDeleteCard;if(!selected||activeDeletePath!==null)return;pendingDeleteCard=null;activeDeletePath=selected.path;deleteStartState=captureViewState();setDeleteButtonsDisabled(true);document.querySelector('#delete-dialog-title').textContent='删除任务';confirm.hidden=true;cancel.hidden=true;close.hidden=false;close.disabled=false;close.onclick=()=>dialog.close();banner.hidden=false;document.querySelector('#delete-progress-open').onclick=()=>{if(!dialog.open)dialog.showModal()};setDeleteStatus('正在校验卡片版本并开始删除事务…');submitDelete(selected)};cancel.onclick=()=>{pendingDeleteCard=null;dialog.close()};close.onclick=()=>dialog.close();dialog.oncancel=()=>{if(activeDeletePath===null)pendingDeleteCard=null};dialog.showModal()}
+    async function submitDelete(card){const close=document.querySelector('#delete-close'),banner=document.querySelector('#delete-progress-banner');let response,job;try{response=await fetch('/api/delete-card',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path:card.path,sha256:card.sha256})});job=await response.json();if(!response.ok)throw new Error(job.error||`请求失败（${response.status}）`)}catch(error){setDeleteStatus(`删除请求未能确认：${error.message}。请刷新阅览页检查卡片状态后再操作。`);if(response){activeDeletePath=null;deleteStartState=null;setDeleteButtonsDisabled(false)}close.hidden=false;close.disabled=false;return}
+      while(true){if(job.status==='completed'){setDeleteStatus('删除完成，正在刷新当前视图…');activeDeletePath=null;banner.hidden=true;readPaths.delete(card.path);try{localStorage.setItem(readStorageKey,JSON.stringify([...readPaths]))}catch{}let returnState=captureViewState();if(deleteStartState&&JSON.stringify(returnState)===JSON.stringify(deleteStartState)&&viewHistory.length)returnState=viewHistory.pop();deleteStartState=null;if(returnState.view==='graph'&&returnState.graphMode==='local'&&returnState.graphCardPath===card.path){returnState={...returnState,graphMode:'overview',graphCardPath:''}};try{sessionStorage.setItem(routeRestoreKey,JSON.stringify({state:returnState,history:viewHistory}))}catch{}window.location.reload();return}if(job.status==='failed'||job.status==='recovery_required'){setDeleteStatus(`${job.message||'删除未完成'}：${job.error||'请查看本机删除日志'}`);if(job.status==='failed'){activeDeletePath=null;deleteStartState=null;setDeleteButtonsDisabled(false)}close.hidden=false;close.disabled=false;document.querySelector('#delete-progress-open').textContent='查看结果';return}setDeleteStatus(job.message||'删除事务处理中…');await new Promise(resolve=>setTimeout(resolve,1500));try{const next=await fetch(`/api/delete-status?id=${encodeURIComponent(job.id)}`,{cache:'no-store'});if(next.ok)job=await next.json();else setDeleteStatus('正在等待本机服务返回删除状态…')}catch{setDeleteStatus('正在等待本机服务恢复；删除任务仍在后台运行…')}}
+    }
+    function renderTrashList(){
+      const list=document.querySelector('#trash-list'),count=document.querySelector('#trash-count'),pageLabel=document.querySelector('#trash-page-label'),prev=document.querySelector('#trash-prev'),next=document.querySelector('#trash-next'),empty=document.querySelector('#trash-empty');
+      const query=document.querySelector('#trash-search').value.trim().toLowerCase(),pageSize=Number(document.querySelector('#trash-page-size').value)||20;
+      const filtered=trashEntries.filter(entry=>[entry.title,entry.source_path,(entry.source_items||[]).map(item=>item.source_path).join(' '),(entry.shared_sources_retained||[]).join(' ')].join(' ').toLowerCase().includes(query));
+      const pageCount=Math.max(1,Math.ceil(filtered.length/pageSize));trashPage=Math.min(Math.max(1,trashPage),pageCount);const start=(trashPage-1)*pageSize;
+      const purgeable=trashEntries.some(entry=>entry.status==='completed');count.textContent=query?filtered.length+' / '+trashEntries.length+' 项':trashEntries.length+' 项';pageLabel.textContent=filtered.length?'第 '+trashPage+' / '+pageCount+' 页 · '+filtered.length+' 项':'';prev.disabled=trashPage<=1;next.disabled=trashPage>=pageCount;empty.disabled=!purgeable||activeTrashJob;
+      list.replaceChildren();if(!managementApiAvailable){const note=document.createElement('p');note.className='empty';note.textContent='请通过本机 start.cmd 打开的阅览页管理回收站。';list.append(note);empty.disabled=true;return}
+      if(!trashEntries.length||!filtered.length){const note=document.createElement('p');note.className='empty';note.textContent=trashEntries.length?'没有符合搜索条件的条目。':'回收站为空。';list.append(note);return}
+      for(const entry of filtered.slice(start,start+pageSize)){
+        const article=document.createElement('article'),title=document.createElement('h3'),path=document.createElement('p'),date=document.createElement('p'),state=document.createElement('p'),sources=document.createElement('p'),actions=document.createElement('div'),restore=document.createElement('button'),purge=document.createElement('button');
+        article.className='trash-entry';title.textContent=entry.title||entry.source_path;path.textContent='原位置：'+entry.source_path;date.textContent='删除时间：'+(entry.deleted_at?new Date(entry.deleted_at).toLocaleString():'未知');
+        state.textContent=entry.restore_error?'上次恢复未完成：'+entry.restore_error:entry.status==='restoring'?'恢复事务处理中':entry.status==='recovery_required'?'上次恢复未完成，可重试；请留意恢复状态':entry.location==='missing'?'原位置与回收站均未找到卡片文件':'';state.hidden=!state.textContent;
+        const sourceItems=entry.source_items||[],sourcePaths=sourceItems.map(item=>item.source_path).join('、');sources.textContent='已收纳来源：'+(sourcePaths||'无')+(entry.shared_sources_retained&&entry.shared_sources_retained.length?'；共享来源保留 '+entry.shared_sources_retained.join('、'):'');
+        actions.className='trash-entry-actions';restore.type='button';restore.className='trash-restore';restore.textContent=entry.status==='completed'?'恢复':entry.status==='restoring'?'继续恢复':'重试恢复';restore.disabled=activeTrashJob||!managementApiAvailable;restore.addEventListener('click',()=>submitTrashRestore(entry.id));
+        purge.type='button';purge.textContent='永久清理';purge.hidden=entry.status!=='completed';purge.disabled=activeTrashJob;purge.addEventListener('click',()=>{if(purge.dataset.armed!=='true'){purge.dataset.armed='true';purge.textContent='再次点击确认清理';return}submitTrashPurge(entry.id,false)});
+        actions.append(restore,purge);article.append(title,path,date,state,sources,actions);list.append(article)
+      }
+    }
+    async function refreshTrash(){const count=document.querySelector('#trash-count');if(!managementApiAvailable){trashEntries=[];renderTrashList();count.textContent='';return}try{const response=await fetch('/api/trash',{cache:'no-store'}),payload=await response.json();if(!response.ok)throw new Error(payload.error||'请求失败（'+response.status+'）');trashEntries=payload.entries||[];renderTrashList()}catch(error){trashEntries=[];renderTrashList();count.textContent='读取失败';const note=document.createElement('p');note.className='empty';note.textContent='无法读取回收站：'+error.message;document.querySelector('#trash-list').replaceChildren(note)}}
+    async function submitTrashRestore(id){if(activeTrashJob)return;const banner=document.querySelector('#delete-progress-banner'),summary=document.querySelector('#delete-progress-summary'),open=document.querySelector('#delete-progress-open'),status=document.querySelector('#trash-status');activeTrashJob=true;setDeleteButtonsDisabled(true);banner.hidden=false;open.textContent='查看回收站';open.onclick=navigateToTrash;summary.textContent='正在提交恢复任务…';status.textContent='正在准备恢复；原位置冲突时会停止且不覆盖';renderTrashList();let response,job;try{response=await fetch('/api/trash/restore',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id})});job=await response.json();if(!response.ok)throw new Error(job.error||'请求失败（'+response.status+'）')}catch(error){activeTrashJob=false;setDeleteButtonsDisabled(false);summary.textContent='恢复未启动：'+error.message;status.textContent='恢复未启动：'+error.message;await refreshTrash();return}while(true){if(job.status==='completed'){summary.textContent=job.message||'恢复完成';try{sessionStorage.setItem('my-ai-memory:trash-notice:v1',summary.textContent)}catch{}window.location.reload();return}if(job.status==='failed'||job.status==='recovery_required'){activeTrashJob=false;setDeleteButtonsDisabled(false);summary.textContent=(job.message||'恢复未完成')+'：'+(job.error||'');status.textContent=summary.textContent;await refreshTrash();if(job.status==='recovery_required'){try{sessionStorage.setItem('my-ai-memory:trash-notice:v1',summary.textContent)}catch{}window.location.reload()}return}summary.textContent=job.message||'正在恢复知识卡片…';status.textContent=job.message||'正在恢复…';await new Promise(resolve=>setTimeout(resolve,1000));try{const next=await fetch('/api/delete-status?id='+encodeURIComponent(job.id),{cache:'no-store'});if(next.ok)job=await next.json()}catch{summary.textContent='正在等待本机服务返回恢复状态…'}}}
+    async function submitTrashPurge(id,all){if(activeTrashJob)return;const banner=document.querySelector('#delete-progress-banner'),summary=document.querySelector('#delete-progress-summary'),open=document.querySelector('#delete-progress-open'),status=document.querySelector('#trash-status'),empty=document.querySelector('#trash-empty');activeTrashJob=true;setDeleteButtonsDisabled(true);empty.disabled=true;renderTrashList();banner.hidden=false;open.textContent='查看回收站';open.onclick=navigateToTrash;summary.textContent='正在提交回收站清理…';status.textContent='正在清理…';let response,job;try{response=await fetch('/api/trash/purge',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(all?{all:true}:{id})});job=await response.json();if(!response.ok)throw new Error(job.error||'请求失败（'+response.status+'）')}catch(error){activeTrashJob=false;setDeleteButtonsDisabled(false);summary.textContent='回收站清理未启动：'+error.message;status.textContent='清理未启动';renderTrashList();return}while(true){if(job.status==='completed'){activeTrashJob=false;setDeleteButtonsDisabled(false);summary.textContent=job.message||'回收站清理完成';status.textContent=job.message||'清理完成';await refreshTrash();banner.hidden=true;return}if(job.status==='failed'||job.status==='recovery_required'){activeTrashJob=false;setDeleteButtonsDisabled(false);summary.textContent=(job.message||'回收站清理未完成')+'：'+(job.error||'');status.textContent='清理未完成';await refreshTrash();return}summary.textContent=job.message||'正在清理回收站…';status.textContent=job.message||'正在清理…';await new Promise(resolve=>setTimeout(resolve,1000));try{const next=await fetch('/api/delete-status?id='+encodeURIComponent(job.id),{cache:'no-store'});if(next.ok)job=await next.json()}catch{summary.textContent='正在等待本机服务返回清理状态…'}}}
+    document.querySelector('#trash-open').addEventListener('click',navigateToTrash);
+    document.querySelector('#trash-back').addEventListener('click',leaveTrashPage);
+    document.querySelector('#trash-search').addEventListener('input',()=>{trashPage=1;renderTrashList()});
+    document.querySelector('#trash-page-size').addEventListener('change',()=>{trashPage=1;renderTrashList()});
+    document.querySelector('#trash-prev').addEventListener('click',()=>{trashPage=Math.max(1,trashPage-1);renderTrashList()});
+    document.querySelector('#trash-next').addEventListener('click',()=>{trashPage++;renderTrashList()});
+    window.addEventListener('hashchange',applyPageRoute);
+    document.querySelector('#trash-empty').addEventListener('click',event=>{const button=event.currentTarget;if(button.disabled)return;if(button.dataset.armed!=='true'){button.dataset.armed='true';button.textContent='再次点击确认清空';document.querySelector('#trash-status').textContent='将永久清理全部回收站条目';return}submitTrashPurge('',true)});
+    function makeReadToggle(card){const read=isRead(card),button=document.createElement('button');button.type='button';button.className=`read-toggle${read?' is-read':''}`;button.textContent=read?'标为未读':'标为已读';button.setAttribute('aria-label',read?'当前已读，切换为未读':'当前未读，切换为已读');button.setAttribute('aria-pressed',String(read));button.addEventListener('click',()=>{if(readPaths.has(card.path))readPaths.delete(card.path);else readPaths.add(card.path);try{localStorage.setItem(readStorageKey,JSON.stringify([...readPaths]))}catch{}renderLibrary();renderGraphOverview();if(graphMode==='local'&&graphCardPath===card.path)drawLocalGraph();else if(selectedCard?.path===card.path)renderDetail(selectedCard)});return button}
+    function renderLibrary(){
+      const query=document.querySelector('#search').value.trim().toLowerCase(),category=document.querySelector('#category-filter').value,subcategory=document.querySelector('#subcategory-filter').value,source=document.querySelector('#source-filter').value,readFilter=document.querySelector('#read-filter').value;
+      const cards=orderedCards.filter(card=>(!query||searchText(card).includes(query))&&(!category||categoryOf(card)===category)&&(!subcategory||subcategoryOf(card)===subcategory)&&(!source||metaOf(card).type===source)&&(!readFilter||(readFilter==='read')===isRead(card)));
+      const grid=document.querySelector('#card-grid');grid.replaceChildren();document.querySelector('#result-count').textContent=`${cards.length} / ${data.cards.length} 篇`;
+      document.querySelector('#stats').textContent=`${data.cards.length} 篇已入库 · ${data.nodes.length} 个实体 · ${data.edges.length} 条关系`;
+      if(!cards.length){const empty=document.createElement('div');empty.className='empty';empty.textContent='没有符合条件的收藏。';grid.append(empty)}
+      for(const card of cards){
+        const meta=metaOf(card),button=document.createElement('button');button.type='button';button.className='knowledge-card'+(selectedCard?.path===card.path?' selected':'');button.setAttribute('aria-pressed',String(selectedCard?.path===card.path));
+        const top=document.createElement('div');top.className='card-top';const title=document.createElement('h3');title.className='card-title';title.textContent=titleOf(card);top.append(title);button.append(top);
+        const badges=document.createElement('div');badges.className='badges';badges.append(makeBadge(categoryName(categoryOf(card)),'category'));if(subcategoryOf(card))badges.append(makeBadge(subcategoryOf(card),'subcategory'));badges.append(makeBadge(typeName(meta.type),'source'),makeBadge(isRead(card)?'已读':'未读',isRead(card)?'read':'unread'));if(meta.created)badges.append(makeBadge(meta.created,'date'));button.append(badges);
+        const summary=document.createElement('p');summary.className='card-summary';summary.textContent=meta.summary||'尚未填写摘要。';button.append(summary);
+        const points=Array.isArray(meta.key_points)?meta.key_points:[];if(points.length){const ul=document.createElement('ul');ul.className='card-points';for(const point of points.slice(0,3)){const li=document.createElement('li');li.textContent=point;ul.append(li)}button.append(ul)}
+        button.addEventListener('click',()=>{if(selectedCard?.path!==card.path)pushCurrentView();selectedCard=card;renderLibrary();renderDetail(card)});grid.append(button);
+      }
+      if(selectedCard&&cards.some(card=>card.path===selectedCard.path))renderDetail(selectedCard);else if(cards[0]){selectedCard=cards[0];renderDetail(selectedCard)}else renderDetail(null);
+    }
+    function addLinkGroup(target,label,values){
+      if(!Array.isArray(values)||!values.length)return;const heading=document.createElement('h3');heading.textContent=label;target.append(heading);const list=document.createElement('div');list.className='source-links';
+      for(const value of values){const a=safeLink(value);if(a)list.append(a)}if(list.childNodes.length)target.append(list);
+    }
+    function renderDetail(card){
+      const panel=document.querySelector('#card-detail');panel.replaceChildren();if(!card){const empty=document.createElement('p');empty.className='empty';empty.textContent='选择一张卡片查看摘要和证据。';panel.append(empty);return}
+      const meta=metaOf(card),header=document.createElement('div');header.className='detail-header';const title=document.createElement('h2');title.textContent=titleOf(card);header.append(title);
+      const actions=document.createElement('div');actions.className='detail-actions';actions.append(makeBackButton(),makeReadToggle(card));const open=document.createElement('a');open.href=managementApiAvailable?`/source/${card.path.split('/').map(encodeURIComponent).join('/')}`:`../../${card.path.split('/').map(encodeURIComponent).join('/')}`;open.textContent='打开 Markdown';open.target='_blank';open.rel='noopener noreferrer';open.className='file-link';actions.append(open,makeDeleteButton(card));header.append(actions);panel.append(header);
+      const badges=document.createElement('div');badges.className='badges';badges.append(makeBadge(categoryName(categoryOf(card)),'category'));if(subcategoryOf(card))badges.append(makeBadge(subcategoryOf(card),'subcategory'));badges.append(makeBadge(typeName(meta.type),'source'),makeBadge(meta.status==='processed'?'已入库':'待处理'),makeBadge(isRead(card)?'已读':'未读',isRead(card)?'read':'unread'));if(meta.created)badges.append(makeBadge(meta.created,'date'));panel.append(badges);
+      const summary=document.createElement('p');summary.className='detail-summary';summary.textContent=meta.summary||'这张卡片还没有摘要。';panel.append(summary);
+      const points=Array.isArray(meta.key_points)?meta.key_points:[];if(points.length){const heading=document.createElement('h3');heading.textContent='核心要点';panel.append(heading);const ul=document.createElement('ul');ul.className='detail-points';for(const point of points){const li=document.createElement('li');li.textContent=point;ul.append(li)}panel.append(ul)}
+      addLinkGroup(panel,'发现来源',meta.discovery_urls);addLinkGroup(panel,'关联仓库',meta.repositories);
+      const sections=parseSections(card.text),list=document.createElement('div');list.className='section-list';
+      for(const section of sections){const details=document.createElement('details');if(['Verified Facts','Verified Details','Analysis','Unknowns and Limits'].includes(section.title))details.open=true;const summary=document.createElement('summary');summary.textContent=section.title;const body=document.createElement('div');body.className='section-body';renderMarkdown(body,section.text);details.append(summary,body);list.append(details)}panel.append(list);
+    }
+
+    const scene=document.querySelector('#scene'),svg=document.querySelector('#graph');
+    const graphOverview=document.querySelector('#graph-overview'),graphLocal=document.querySelector('#graph-local'),graphGlobalView=document.querySelector('#graph-global-view');
+    const globalSvg=document.querySelector('#graph-global-svg'),globalScene=document.querySelector('#graph-global-scene');
+    const graphCategoryFilter=document.querySelector('#graph-category-filter'),graphSubcategoryFilter=document.querySelector('#graph-subcategory-filter'),graphCardSelect=document.querySelector('#graph-card-select');
+    let scale=1,dx=0,dy=0,drag=null,graphMode='global',graphCardPath='',selectedNodeId=null;
+    let globalScale=1,globalDx=0,globalDy=0,globalDrag=null,globalMoved=false,globalSelectedNodeId=null,globalLayoutKey='',globalPositions=new Map();
+    const positions=new Map();
+    const categoryOrder={robotics:0,llm:1,papers:2,tools:3};
+    const compareCategories=(a,b)=>(categoryOrder[a]??99)-(categoryOrder[b]??99)||categoryName(a).localeCompare(categoryName(b),'zh-CN');
+    function svgEl(tag,attrs){const element=document.createElementNS(ns,tag);for(const [key,value] of Object.entries(attrs))element.setAttribute(key,value);scene.append(element);return element}
+    function fillGraphControls(){
+      const categories=[...new Set(data.cards.map(categoryOf))].sort(compareCategories);
+      for(const value of categories){const option=document.createElement('option');option.value=value;option.textContent=categoryName(value);graphCategoryFilter.append(option)}
+      updateSubcategoryFilter(graphSubcategoryFilter,graphSubcategoryFilter.previousElementSibling,'');
+      for(const card of orderedCards){const option=document.createElement('option');option.value=card.path;option.textContent=titleOf(card);graphCardSelect.append(option)}
+    }
+    function setGraphMode(mode){
+      graphMode=mode;const global=mode==='global',local=mode==='local',overview=mode==='overview';
+      document.querySelector('#graph-global-tab').classList.toggle('active',global);document.querySelector('#graph-overview-tab').classList.toggle('active',overview);document.querySelector('#graph-local-tab').classList.toggle('active',local);
+      graphCategoryFilter.previousElementSibling.hidden=local;graphCategoryFilter.hidden=local;const showSubcategory=!local&&subcategoriesFor(graphCategoryFilter.value).length>0;graphSubcategoryFilter.previousElementSibling.hidden=!showSubcategory;graphSubcategoryFilter.hidden=!showSubcategory;
+      document.querySelector('#graph-card-select-label').hidden=!local;graphCardSelect.hidden=!local;document.querySelector('#graph-global-reset').hidden=!global;document.querySelector('#graph-fullscreen').hidden=!global;
+      graphOverview.hidden=!overview;graphGlobalView.hidden=!global;graphLocal.hidden=!local;
+      document.querySelector('#graph-view').classList.toggle('is-global',global);document.body.classList.toggle('global-graph-active',global);
+      if(local&&!graphCardPath){const preferred=selectedCard&&byPath.has(selectedCard.path)?selectedCard.path:orderedCards[0]?.path; if(preferred)selectGraphCard(preferred);else drawLocalGraph()}
+      else drawGraph();
+    }
+    function selectGraphCard(path,push=true){
+      if(!byPath.has(path)){graphCardPath='';graphCardSelect.value='';setGraphMode('local');return}
+      if(graphMode!=='local'&&push)pushCurrentView();
+      graphCardPath=path;graphCardSelect.value=path;selectedNodeId=null;scale=1;dx=0;dy=0;setGraphMode('local');
+    }
+    function openLibraryCard(card){
+      pushCurrentView();
+      selectedCard=card;document.querySelector('#graph-view').hidden=true;document.querySelector('#library-view').hidden=false;
+      document.querySelector('#graph-tab').classList.remove('active');document.querySelector('#library-tab').classList.add('active');
+      document.querySelector('#category-filter').value='';document.querySelector('#subcategory-filter').value='';updateSubcategoryFilter(document.querySelector('#subcategory-filter'),null,'');document.querySelector('#source-filter').value='';document.querySelector('#read-filter').value='';document.querySelector('#search').value='';renderLibrary();renderDetail(card);
+    }
+    function renderGraphOverview(){
+      graphOverview.replaceChildren();const query=document.querySelector('#search').value.trim().toLowerCase(),category=graphCategoryFilter.value,subcategory=graphSubcategoryFilter.value,readFilter=document.querySelector('#read-filter').value;
+      const cards=orderedCards.filter(card=>(!query||searchText(card).includes(query))&&(!category||categoryOf(card)===category)&&(!subcategory||subcategoryOf(card)===subcategory)&&(!readFilter||(readFilter==='read')===isRead(card)));
+      const visiblePaths=new Set(cards.map(card=>card.path));
+      const metrics=document.createElement('div');metrics.className='graph-overview-metrics';
+      const sharedCount=data.nodes.filter(node=>(node.cards||[]).length>1).length;
+      for(const value of [`${cards.length} / ${data.cards.length} 张卡片`,`${data.nodes.length} 个实体`,`${data.edges.length} 条关系`,`${sharedCount} 个共享实体`]){const chip=document.createElement('span');chip.className='graph-metric';chip.textContent=value;metrics.append(chip)}
+      graphOverview.append(metrics);
+      const shared=data.nodes.map(node=>({node,cards:(node.cards||[]).filter(path=>visiblePaths.has(path)).map(path=>byPath.get(path)).filter(Boolean)})).filter(item=>item.cards.length>1);
+      if(shared.length){
+        const section=document.createElement('section');section.className='shared-section';const head=document.createElement('div');head.className='graph-section-heading';const h=document.createElement('h3');h.textContent='跨收藏共同实体';head.append(h);section.append(head);
+        for(const item of shared){const row=document.createElement('div');row.className='shared-link-card';
+          item.cards.slice(0,2).forEach((card,index)=>{if(index===1){const concept=document.createElement('span');concept.className='shared-concept';concept.textContent=item.node.label;row.append(concept)}const button=document.createElement('button');button.type='button';button.className='shared-card-button';const title=document.createElement('strong');title.textContent=titleOf(card);const summary=document.createElement('span');summary.textContent=metaOf(card).summary||'打开本卡片查看关系';button.append(title,summary);button.addEventListener('click',()=>selectGraphCard(card.path));row.append(button)});
+          if(item.cards.length>2){const extra=document.createElement('span');extra.className='muted';extra.textContent=`另有 ${item.cards.length-2} 张卡片共享`;row.append(extra)}section.append(row)
+        }graphOverview.append(section)
+      }else{const empty=document.createElement('div');empty.className='graph-empty';empty.textContent='暂无跨收藏连接';graphOverview.append(empty)}
+      const groups=new Map();for(const card of cards){const key=categoryOf(card);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(card)}
+      if(!cards.length){const empty=document.createElement('div');empty.className='graph-empty';empty.textContent='没有符合搜索和分类条件的知识卡片。';graphOverview.append(empty)}
+      for(const [key,groupCards] of [...groups].sort(([a],[b])=>compareCategories(a,b))){const section=document.createElement('section');section.className='graph-category-group';const head=document.createElement('div');head.className='graph-section-heading';const h=document.createElement('h3');h.textContent=categoryName(key);const count=document.createElement('span');count.textContent=`${groupCards.length} 张卡片`;head.append(h,count);section.append(head);
+        const hasSubcategories=data.cards.some(card=>categoryOf(card)===key&&subcategoryOf(card));const subgroups=new Map();for(const card of groupCards){const sub=hasSubcategories?(subcategoryOf(card)||'未细分'):'__all__';if(!subgroups.has(sub))subgroups.set(sub,[]);subgroups.get(sub).push(card)}
+        for(const [sub,subCards] of [...subgroups].sort(([a],[b])=>a==='未细分'?1:b==='未细分'?-1:a.localeCompare(b,'zh-CN'))){const subgroup=document.createElement('div');if(sub!=='__all__'){subgroup.className='graph-subcategory-group';const subheading=document.createElement('h4');subheading.className='graph-subcategory-heading';subheading.textContent=`${sub} · ${subCards.length}`;subgroup.append(subheading)}const grid=document.createElement('div');grid.className='graph-card-grid';for(const card of subCards){const button=document.createElement('button');button.type='button';button.className='graph-card-button';const title=document.createElement('strong');title.textContent=titleOf(card);const read=document.createElement('span');read.className='graph-read-badge';read.textContent=isRead(card)?'已读':'未读';const summary=document.createElement('span');summary.className='graph-card-summary';summary.textContent=metaOf(card).summary||'暂无摘要';const nodeCount=data.nodes.filter(node=>(node.cards||[]).includes(card.path)).length,edgeCount=data.edges.filter(edge=>edge.card===card.path).length;const stats=document.createElement('span');stats.className='graph-card-stats';stats.textContent=`${nodeCount} 个实体 · ${edgeCount} 条关系`;button.append(title,read,summary,stats);button.addEventListener('click',()=>selectGraphCard(card.path));grid.append(button)}subgroup.append(grid);section.append(subgroup)}graphOverview.append(section)}
+    }
+    function cardGraph(card){
+      const edges=data.edges.filter(edge=>edge.card===card.path);
+      const ids=new Set(edges.flatMap(edge=>[edge.source,edge.target]));
+      const nodes=data.nodes.filter(node=>(node.cards||[]).includes(card.path)||ids.has(node.id));
+      return {nodes,edges};
+    }
+    function renderGraphDetails(card,nodes,edges,node){
+      const title=document.querySelector('#graph-title'),detail=document.querySelector('#graph-detail'),chips=document.querySelector('#graph-entity-chips');
+      title.textContent=node?node.label:(card?titleOf(card):'实体详情');detail.replaceChildren();chips.replaceChildren();
+      if(!card){const empty=document.createElement('div');empty.className='graph-no-node';empty.textContent='暂无实体';detail.append(empty);return}
+      const meta=metaOf(card);
+      if(node){const type=makeBadge(entityTypeName(node.type));detail.append(type)}
+      const summary=document.createElement('p');summary.className='detail-summary';summary.textContent=meta.summary||'这张卡片尚未填写摘要。';detail.append(summary);
+      const points=Array.isArray(meta.key_points)?meta.key_points:[];if(points.length){const h=document.createElement('h3');h.textContent='卡片要点';const ul=document.createElement('ul');ul.className='detail-points';for(const point of points.slice(0,4)){const li=document.createElement('li');li.textContent=point;ul.append(li)}detail.append(h,ul)}
+      const related=node?edges.filter(edge=>edge.source===node.id||edge.target===node.id):[];
+      const relHeading=document.createElement('h3');relHeading.textContent=node?`相关关系 · ${related.length}`:`本卡片关系 · ${edges.length}`;detail.append(relHeading);
+      if(!related.length){const none=document.createElement('p');none.className='muted';none.textContent='暂无关联关系';detail.append(none)}
+      for(const edge of related){const row=document.createElement('div');row.className='relation';const source=data.nodes.find(item=>item.id===edge.source),target=data.nodes.find(item=>item.id===edge.target);const sentence=document.createElement('div');const strong=document.createElement('strong');strong.textContent=source?.label||edge.source;sentence.append(strong,document.createTextNode(` → ${edge.relation} → `));const end=document.createElement('strong');end.textContent=target?.label||edge.target;sentence.append(end);const status=document.createElement('span');status.className='relation-status';status.textContent=`${statusName(edge.status)}`;sentence.append(status);row.append(sentence);const link=safeLink(edge.evidence,'查看证据');if(link){link.className='relation-evidence';row.append(link)}detail.append(row)}
+      const actions=document.createElement('div');actions.className='detail-actions';actions.append(makeBackButton(),makeReadToggle(card),makeDeleteButton(card));detail.append(actions);const cardButton=document.createElement('button');cardButton.type='button';cardButton.className='related-card';const cardTitle=document.createElement('strong');cardTitle.textContent='打开知识卡片';const cardSummary=document.createElement('span');cardSummary.textContent=titleOf(card);cardButton.append(cardTitle,cardSummary);cardButton.addEventListener('click',()=>openLibraryCard(card));detail.append(cardButton);
+      for(const item of nodes){const button=document.createElement('button');button.type='button';button.className='graph-entity-chip'+(node?.id===item.id?' active':'');button.textContent=item.label;button.setAttribute('aria-pressed',String(node?.id===item.id));button.addEventListener('click',()=>{selectedNodeId=item.id;drawLocalGraph()});chips.append(button)}
+    }
+    function globalSvgEl(parent,tag,attrs){const element=document.createElementNS(ns,tag);for(const [key,value] of Object.entries(attrs))element.setAttribute(key,value);parent.append(element);return element}
+    function globalGraphData(){
+      const category=graphCategoryFilter.value,subcategory=graphSubcategoryFilter.value;
+      const cards=orderedCards.filter(card=>(!category||categoryOf(card)===category)&&(!subcategory||subcategoryOf(card)===subcategory));
+      const paths=new Set(cards.map(card=>card.path)),edges=data.edges.filter(edge=>paths.has(edge.card)),edgeNodeIds=new Set(edges.flatMap(edge=>[edge.source,edge.target]));
+      const nodes=data.nodes.filter(node=>(node.cards||[]).some(path=>paths.has(path))||edgeNodeIds.has(node.id));
+      return {cards,nodes,edges};
+    }
+    function forceGlobalLayout(nodes,edges){
+      const width=1400,height=900,cx=width/2,cy=height/2;
+      const points=nodes.map((node,index)=>{let hash=2166136261;for(const char of node.id)hash=Math.imul(hash^char.charCodeAt(0),16777619);hash>>>=0;const angle=index*2.399963229728653+(hash%1000)/1000*.3,radius=22+39*Math.sqrt(index);return {id:node.id,x:cx+Math.cos(angle)*radius,y:cy+Math.sin(angle)*radius,vx:0,vy:0,jitter:(hash%997)/997}});
+      const pointById=new Map(points.map((point,index)=>[point.id,index])),links=edges.map(edge=>[pointById.get(edge.source),pointById.get(edge.target)]).filter(pair=>pair[0]!==undefined&&pair[1]!==undefined);
+      for(let step=0;step<190;step++){
+        const alpha=1-step/190,fx=new Float64Array(points.length),fy=new Float64Array(points.length);
+        for(let i=0;i<points.length;i++)for(let j=i+1;j<points.length;j++){
+          const a=points[i],b=points[j],vx=a.x-b.x,vy=a.y-b.y,d2=vx*vx+vy*vy+24,d=Math.sqrt(d2),force=760/d2*alpha,px=vx/d*force,py=vy/d*force;
+          fx[i]+=px;fy[i]+=py;fx[j]-=px;fy[j]-=py;
+        }
+        for(const [from,to] of links){const a=points[from],b=points[to],vx=b.x-a.x,vy=b.y-a.y,d=Math.max(1,Math.hypot(vx,vy)),force=(d-112)*.0034*alpha,px=vx/d*force,py=vy/d*force;fx[from]+=px;fy[from]+=py;fx[to]-=px;fy[to]-=py}
+        for(let i=0;i<points.length;i++){
+          const point=points[i];fx[i]+=(cx-point.x)*.0022*alpha;fy[i]+=(cy-point.y)*.0022*alpha;
+          point.vx=(point.vx+fx[i])*.78;point.vy=(point.vy+fy[i])*.78;point.x+=point.vx;point.y+=point.vy;
+        }
+      }
+      if(!points.length)return new Map();
+      const minX=Math.min(...points.map(point=>point.x)),maxX=Math.max(...points.map(point=>point.x)),minY=Math.min(...points.map(point=>point.y)),maxY=Math.max(...points.map(point=>point.y));
+      const rangeX=Math.max(1,maxX-minX),rangeY=Math.max(1,maxY-minY),fit=Math.min((width-190)/rangeX,(height-150)/rangeY,1.9);
+      const left=(width-rangeX*fit)/2,top=(height-rangeY*fit)/2;
+      return new Map(points.map(point=>[point.id,{x:left+(point.x-minX)*fit,y:top+(point.y-minY)*fit}]));
+    }
+    function setGlobalTransform(){globalScene.setAttribute('transform',`translate(${globalDx} ${globalDy}) scale(${globalScale})`)}
+    function renderGlobalDetail(node,nodes,edges){
+      const panel=document.querySelector('#graph-global-detail');panel.replaceChildren();
+      if(!node){panel.hidden=true;return}
+      panel.hidden=false;
+      const heading=document.createElement('div');heading.className='detail-header';const title=document.createElement('h2');title.textContent=node.label;heading.append(title);
+      const close=document.createElement('button');close.type='button';close.className='return-button';close.textContent='关闭';close.addEventListener('click',()=>{globalSelectedNodeId=null;drawGlobalGraph()});heading.append(close);panel.append(heading);
+      const type=document.createElement('p');type.className='muted';type.textContent=`${entityTypeName(node.type)} · ${(node.cards||[]).length} 张关联卡片`;panel.append(type);
+      const visiblePaths=new Set(globalGraphData().cards.map(card=>card.path)),relatedCards=(node.cards||[]).filter(path=>visiblePaths.has(path)).map(path=>byPath.get(path)).filter(Boolean);
+      if(relatedCards.length){const cardHeading=document.createElement('h3');cardHeading.textContent='关联卡片';panel.append(cardHeading);for(const card of relatedCards){const button=document.createElement('button');button.type='button';button.className='global-card-link';button.append(document.createTextNode(titleOf(card)));const small=document.createElement('small');small.textContent=categoryName(categoryOf(card));button.append(small);button.addEventListener('click',()=>selectGraphCard(card.path));panel.append(button)}}
+      const related=edges.filter(edge=>edge.source===node.id||edge.target===node.id),relHeading=document.createElement('h3');relHeading.textContent=`关系 · ${related.length}`;panel.append(relHeading);
+      if(!related.length){const none=document.createElement('p');none.className='muted';none.textContent='当前筛选范围内没有关系。';panel.append(none)}
+      const byId=new Map(nodes.map(item=>[item.id,item]));
+      for(const edge of related){const row=document.createElement('div');row.className='relation';const sentence=document.createElement('div'),source=document.createElement('strong');source.textContent=byId.get(edge.source)?.label||edge.source;sentence.append(source,document.createTextNode(` → ${edge.relation} → `));const target=document.createElement('strong');target.textContent=byId.get(edge.target)?.label||edge.target;sentence.append(target);const status=document.createElement('span');status.className='relation-status';status.textContent=statusName(edge.status);sentence.append(status);row.append(sentence);const link=safeLink(edge.evidence,'查看证据');if(link){link.className='relation-evidence';row.append(link)}panel.append(row)}
+    }
+    function drawGlobalGraph(){
+      const {cards,nodes,edges}=globalGraphData(),stats=document.querySelector('#graph-global-stats'),empty=document.querySelector('#graph-global-empty');
+      stats.textContent=`${cards.length} 张卡片 · ${nodes.length} 个实体 · ${edges.length} 条关系`;
+      globalScene.replaceChildren();
+      if(!nodes.some(node=>node.id===globalSelectedNodeId))globalSelectedNodeId=null;
+      if(!nodes.length){empty.textContent=cards.length?'当前筛选范围内没有图谱实体。':'没有符合筛选条件的卡片。';empty.hidden=false;renderGlobalDetail(null,[],[]);setGlobalTransform();return}
+      empty.hidden=true;
+      const key=nodes.map(node=>node.id).sort().join('\u001f')+'\u001e'+edges.map(edge=>`${edge.card}:${edge.source}>${edge.target}`).sort().join('\u001f');
+      if(key!==globalLayoutKey){globalPositions=forceGlobalLayout(nodes,edges);globalLayoutKey=key;globalScale=1;globalDx=0;globalDy=0}
+      const degree=new Map(nodes.map(node=>[node.id,0]));for(const edge of edges){degree.set(edge.source,(degree.get(edge.source)||0)+1);degree.set(edge.target,(degree.get(edge.target)||0)+1)}
+      const selected=nodes.find(node=>node.id===globalSelectedNodeId),neighbors=new Set();
+      if(selected)for(const edge of edges)if(edge.source===selected.id||edge.target===selected.id){neighbors.add(edge.source);neighbors.add(edge.target)}
+      for(const edge of edges){const from=globalPositions.get(edge.source),to=globalPositions.get(edge.target);if(!from||!to)continue;const active=!!selected&&(edge.source===selected.id||edge.target===selected.id);globalSvgEl(globalScene,'line',{x1:from.x,y1:from.y,x2:to.x,y2:to.y,class:`global-edge${active?' is-active':''}`,opacity:selected?(active?.96:.1):.48})}
+      const hubs=new Set(nodes.filter(node=>(degree.get(node.id)||0)>1).map(node=>node.id));
+      for(const node of nodes){const point=globalPositions.get(node.id);if(!point)continue;const focused=node.id===globalSelectedNodeId,isNeighbor=neighbors.has(node.id)&&!focused,dim=!!selected&&!focused&&!isNeighbor;
+        const group=globalSvgEl(globalScene,'g',{class:`global-node${focused?' selected':''}${isNeighbor?' neighbor':''}${dim?' dim':''}`,tabindex:0,role:'button','aria-label':`${node.label}，${entityTypeName(node.type)}，${degree.get(node.id)||0} 条关系`});
+        const radius=Math.min(9,3.5+Math.sqrt(degree.get(node.id)||0)*1.25);globalSvgEl(group,'circle',{cx:point.x,cy:point.y,r:radius,fill:hubs.has(node.id)?'#f4eb00':'#a78bfa'});
+        const label=globalSvgEl(group,'text',{x:point.x+radius+5,y:point.y+3.5,class:'global-label'});label.textContent=node.label;
+        const tip=globalSvgEl(group,'title',{});tip.textContent=`${node.label} · ${entityTypeName(node.type)} · ${degree.get(node.id)||0} 条关系`;
+        group.addEventListener('click',event=>{event.stopPropagation();globalSelectedNodeId=node.id;drawGlobalGraph()});group.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();globalSelectedNodeId=node.id;drawGlobalGraph()}});
+      }
+      setGlobalTransform();renderGlobalDetail(selected,nodes,edges);
+    }
+    function selectGlobalNode(id){globalSelectedNodeId=id;drawGlobalGraph()}
+    function drawLocalGraph(){
+      scene.replaceChildren();positions.clear();const card=byPath.get(graphCardPath);
+      if(!card){document.querySelector('#graph-card-title').textContent='选择一张知识卡片';renderGraphDetails(null,[],[],null);return}
+      document.querySelector('#graph-card-title').textContent=titleOf(card);const {nodes,edges}=cardGraph(card);
+      document.querySelector('#graph-card-title').title=`${nodes.length} 个实体 · ${edges.length} 条关系`;
+      if(!nodes.length){renderGraphDetails(card,nodes,edges,null);scene.setAttribute('transform',`translate(${dx} ${dy}) scale(${scale})`);return}
+      const degree=new Map(nodes.map(node=>[node.id,0])),adj=new Map(nodes.map(node=>[node.id,[]]));
+      for(const edge of edges){degree.set(edge.source,(degree.get(edge.source)||0)+1);degree.set(edge.target,(degree.get(edge.target)||0)+1);adj.get(edge.source)?.push(edge.target);adj.get(edge.target)?.push(edge.source)}
+      const priority={project:0,post:1,article:2,collection:3,workflow:4,experiment:5};
+      const ordered=[...nodes].sort((a,b)=>(degree.get(b.id)-degree.get(a.id))||((priority[a.type]??9)-(priority[b.type]??9))||a.label.localeCompare(b.label,'zh-CN'));
+      const root=ordered[0];if(!nodes.some(item=>item.id===selectedNodeId))selectedNodeId=root.id;
+      const layer=new Map([[root.id,0]]),queue=[root.id];for(let q=0;q<queue.length;q++){const id=queue[q];for(const next of adj.get(id)||[]){if(!layer.has(next)){layer.set(next,layer.get(id)+1);queue.push(next)}}}
+      let maxLayer=Math.max(0,...layer.values());for(const item of ordered){if(!layer.has(item.id)){maxLayer+=1;layer.set(item.id,maxLayer)}}
+      const buckets=new Map();for(const item of ordered){const level=layer.get(item.id);if(!buckets.has(level))buckets.set(level,[]);buckets.get(level).push(item)}
+      const span=700,marginY=70;for(const [level,bucket] of buckets){const x=maxLayer===0?450:105+level*(690/maxLayer);const gap=Math.min(92,(span-2*marginY)/Math.max(bucket.length-1,1));const top=350-gap*(bucket.length-1)/2;bucket.forEach((item,index)=>positions.set(item.id,[x,top+gap*index]))}
+      for(const edge of edges){const from=positions.get(edge.source),to=positions.get(edge.target);if(!from||!to)continue;const focused=edge.source===selectedNodeId||edge.target===selectedNodeId;svgEl('line',{x1:from[0],y1:from[1],x2:to[0],y2:to[1],class:'graph-edge',stroke:edge.status==='analysis'?'#bd9660':'#66899d','stroke-width':focused?2.2:1.4,opacity:focused?.92:.42,'marker-end':'url(#graph-arrow)'})}
+      const palette={project:'#59bdd6',concept:'#a795e9',tool:'#83c5a7',hardware:'#e1ae6b',workflow:'#d98ba4',platform:'#f0c671',post:'#7fb6ef',x_post:'#d98ba4'};
+      for(const item of nodes){const [x,y]=positions.get(item.id),selected=item.id===selectedNodeId,group=svgEl('g',{class:`graph-node${selected?' selected':''}`,tabindex:0,role:'button','aria-label':`查看 ${item.label}`});const circle=document.createElementNS(ns,'circle');circle.setAttribute('cx',x);circle.setAttribute('cy',y);circle.setAttribute('r',selected?15:11);circle.setAttribute('fill',palette[item.type]||'#91a6b4');circle.setAttribute('stroke','#101821');circle.setAttribute('stroke-width','2');group.append(circle);const label=document.createElementNS(ns,'text');label.setAttribute('x',x+21);label.setAttribute('y',y+4);label.setAttribute('class','graph-label');label.textContent=item.label;group.append(label);const tip=document.createElementNS(ns,'title');tip.textContent=`${item.label} · ${entityTypeName(item.type)}`;group.append(tip);group.addEventListener('click',()=>{selectedNodeId=item.id;drawLocalGraph()});group.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();selectedNodeId=item.id;drawLocalGraph()}});scene.append(group)}
+      scene.setAttribute('transform',`translate(${dx} ${dy}) scale(${scale})`);renderGraphDetails(card,nodes,edges,nodes.find(item=>item.id===selectedNodeId));
+    }
+    function drawGraph(){if(graphMode==='local')drawLocalGraph();else if(graphMode==='global')drawGlobalGraph();else renderGraphOverview()}
+    document.querySelector('#search').addEventListener('input',()=>{renderLibrary();renderGraphOverview()});document.querySelector('#category-filter').addEventListener('change',()=>{updateSubcategoryFilter(document.querySelector('#subcategory-filter'),null,document.querySelector('#category-filter').value);renderLibrary()});document.querySelector('#subcategory-filter').addEventListener('change',renderLibrary);document.querySelector('#source-filter').addEventListener('change',renderLibrary);document.querySelector('#read-filter').addEventListener('change',()=>{renderLibrary();renderGraphOverview()});
+    graphCategoryFilter.addEventListener('change',()=>{updateSubcategoryFilter(graphSubcategoryFilter,graphSubcategoryFilter.previousElementSibling,graphCategoryFilter.value);renderGraphOverview();if(graphMode==='global')drawGlobalGraph()});graphSubcategoryFilter.addEventListener('change',()=>{renderGraphOverview();if(graphMode==='global')drawGlobalGraph()});
+    graphCardSelect.addEventListener('change',()=>{if(graphCardSelect.value)selectGraphCard(graphCardSelect.value)});
+    document.querySelector('#graph-global-tab').addEventListener('click',()=>{if(graphMode!=='global')pushCurrentView();setGraphMode('global')});
+    document.querySelector('#graph-overview-tab').addEventListener('click',()=>setGraphMode('overview'));
+    document.querySelector('#graph-local-tab').addEventListener('click',()=>{if(graphMode!=='local')pushCurrentView();setGraphMode('local')});
+    document.querySelector('#library-tab').addEventListener('click',()=>{if(!document.querySelector('#graph-view').hidden)pushCurrentView();setTabView('library')});
+    document.querySelector('#graph-tab').addEventListener('click',()=>{if(!document.querySelector('#library-view').hidden)pushCurrentView();setTabView('graph');setGraphMode(graphMode)});
+    document.querySelector('#graph-back').addEventListener('click',goBack);
+    document.querySelector('#graph-reset').addEventListener('click',()=>{scale=1;dx=0;dy=0;drawLocalGraph()});
+    document.querySelector('#graph-global-reset').addEventListener('click',()=>{globalScale=1;globalDx=0;globalDy=0;globalSelectedNodeId=null;drawGlobalGraph()});
+    const fullscreenButton=document.querySelector('#graph-fullscreen'),graphView=document.querySelector('#graph-view');
+    fullscreenButton.addEventListener('click',async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await graphView.requestFullscreen()}catch{fullscreenButton.textContent='全屏不可用'}});
+    document.addEventListener('fullscreenchange',()=>{fullscreenButton.textContent=document.fullscreenElement===graphView?'退出全屏':'全屏'});
+    globalSvg.addEventListener('wheel',event=>{event.preventDefault();const rect=globalSvg.getBoundingClientRect(),px=(event.clientX-rect.left)*1400/Math.max(rect.width,1),py=(event.clientY-rect.top)*900/Math.max(rect.height,1),previous=globalScale,next=Math.max(.45,Math.min(3.5,previous*(event.deltaY>0?.9:1.1)));globalDx=px-(px-globalDx)*next/previous;globalDy=py-(py-globalDy)*next/previous;globalScale=next;setGlobalTransform()},{passive:false});
+    globalSvg.addEventListener('pointerdown',event=>{if(event.target.closest('.global-node'))return;globalMoved=false;globalDrag={x:event.clientX,y:event.clientY,dx:globalDx,dy:globalDy};globalSvg.setPointerCapture(event.pointerId)});
+    globalSvg.addEventListener('pointermove',event=>{if(globalDrag){const movedX=event.clientX-globalDrag.x,movedY=event.clientY-globalDrag.y;if(Math.abs(movedX)+Math.abs(movedY)>3)globalMoved=true;const rect=globalSvg.getBoundingClientRect();globalDx=globalDrag.dx+movedX*1400/Math.max(rect.width,1);globalDy=globalDrag.dy+movedY*900/Math.max(rect.height,1);setGlobalTransform()}});globalSvg.addEventListener('pointerup',()=>globalDrag=null);globalSvg.addEventListener('pointercancel',()=>globalDrag=null);
+    globalSvg.addEventListener('click',event=>{if(event.target===globalSvg&&globalMoved){globalMoved=false;return}if(event.target===globalSvg){globalSelectedNodeId=null;drawGlobalGraph()}});
+    svg.addEventListener('wheel',event=>{event.preventDefault();scale=Math.max(.45,Math.min(3,scale*(event.deltaY>0?.9:1.1)));drawLocalGraph()},{passive:false});
+    svg.addEventListener('pointerdown',event=>{if(event.target.closest('.graph-node'))return;drag=[event.clientX,event.clientY,dx,dy];svg.setPointerCapture(event.pointerId)});
+    svg.addEventListener('pointermove',event=>{if(drag){dx=drag[2]+(event.clientX-drag[0])*900/Math.max(svg.clientWidth,1);dy=drag[3]+(event.clientY-drag[1])*700/Math.max(svg.clientHeight,1);drawLocalGraph()}});svg.addEventListener('pointerup',()=>drag=null);svg.addEventListener('pointercancel',()=>drag=null);
+    fillFilters();fillGraphControls();renderLibrary();renderGraphOverview();
+    try{const saved=sessionStorage.getItem(routeRestoreKey);if(saved){sessionStorage.removeItem(routeRestoreKey);const route=JSON.parse(saved);viewHistory=Array.isArray(route.history)?route.history:[];restoreViewState(route.state)}}catch{}
+    applyPageRoute();
+  </script>
+</body>
+</html>

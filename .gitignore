@@ -11,3 +11,8 @@ __pycache__/
 .DS_Store
 Thumbs.db
 .vscode/
+
+# Local archives, graph indexes and runtime (back up storage separately)
+/storage/
+/.venv/
+/.playwright-mcp/

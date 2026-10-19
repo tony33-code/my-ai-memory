@@ -1,0 +1,192 @@
+"""Run with .venv/Scripts/python scripts/memory.py --help."""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import sys
+from pathlib import Path
+
+from aimemory.archive import archive_post, archive_repository, archive_web
+from aimemory.common import CATEGORIES, digest, document, inbox_items, inside, job_path, json_read, json_write, markdown, now, relative, repository, source_url, write
+from aimemory.graph import api, cards, export_graph, sync, index_status, retrieve
+from aimemory.xreader import read_x
+
+
+def decision(root, args):
+    folder, item, meta, url = job_path(root, args.item)
+    targets = list(dict.fromkeys(repository(value) for value in args.repository))
+    if args.kind in ("project", "mixed") and not targets:
+        raise ValueError("项目分流必须给出已核实的 --repository")
+    if args.kind not in ("project", "mixed") and targets:
+        raise ValueError("该分流不接受仓库目标")
+    if not args.evidence.strip():
+        raise ValueError("必须记录实际阅读和分流依据")
+    value = {"item": relative(root, item), "url": url, "kind": args.kind,
+             "repositories": targets, "evidence": args.evidence, "decided": now(),
+             "source_sha256": digest(item.read_bytes())}
+    json_write(folder / "decision.json", value)
+    return value
+
+
+def archive(root, args):
+    folder, item, meta, url = job_path(root, args.item)
+    plan = json_read(folder / "decision.json")
+    if plan["source_sha256"] != digest(item.read_bytes()):
+        raise ValueError("采集记录已更改，请重新分流核对")
+    if plan["kind"] == "unresolved":
+        return {"status": "inbox", "reason": plan["evidence"]}
+    if plan["kind"] in ("post", "mixed") and not args.post_json:
+        raise ValueError("X 正文归档需要 --post-json；先实际读取帖子并核对附件")
+    results = []
+    # Do not mutate Inbox status during archival; a failed download stays pending.
+    for target in plan["repositories"]:
+        results.append(archive_repository(root, target))
+    if plan["kind"] in ("post", "mixed"):
+        results.append(archive_post(root, url, args.post_json))
+    if plan["kind"] == "web":
+        results.append(archive_web(root, url, args.html_file))
+    result = {"decision": plan, "archives": results, "complete": bool(results) and all(r["complete"] for r in results)}
+    json_write(folder / "archive.json", result)
+    return result
+
+
+def finish(root, args):
+    folder, item, meta, url = job_path(root, args.item)
+    bundle = json_read(folder / "archive.json")
+    if bundle["decision"]["source_sha256"] != digest(item.read_bytes()):
+        raise ValueError("采集记录已更改，需重新核对归档")
+    if not bundle["complete"] or not all(json_read(inside(root, a["manifest"])).get("complete") for a in bundle["archives"]):
+        raise ValueError("实际内容归档尚不完整，保留 Inbox")
+    card_path = inside(root, args.card)
+    if card_path.parent.name not in CATEGORIES or card_path.parent.parent != Path(root):
+        raise ValueError("正式卡片必须位于四个分类根目录之一")
+    if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*\.md", card_path.name):
+        raise ValueError("卡片文件名必须使用小写 kebab-case")
+    card_meta, body = document(card_path)
+    targets = bundle["decision"]["repositories"]
+    for existing in cards(root):
+        if existing["path"] != relative(root, card_path) and set(existing["metadata"].get("repositories", [])) & set(targets):
+            raise ValueError("同一仓库已有正式卡片，请更新：" + existing["path"])
+    if url not in body:
+        raise ValueError("卡片必须保留原始发现 URL")
+    for target in bundle["decision"]["repositories"]:
+        if target.lower() not in body.lower():
+            raise ValueError("卡片缺少目标仓库 URL：" + target)
+    if re.search(r"YYYY-MM-DD|OWNER/REPOSITORY|\bTODO\b", body):
+        raise ValueError("请先完成卡片中的模板占位内容")
+    destination = card_path.parent / item.name
+    if destination.exists():
+        raise ValueError("目标采集记录已存在：" + str(destination))
+    if not args.reviewed:
+        raise ValueError("请阅读归档正文、核实卡片和图关系后加 --reviewed")
+    original_card = card_path.read_bytes()
+    original_source = item.read_bytes()
+    card_meta.update(record_kind="knowledge_card", card_id=card_meta.get("card_id", card_path.stem), status="processed", graph_include=True)
+    manifests = list(dict.fromkeys(card_meta.get("archive_manifests", []) + [a["manifest"] for a in bundle["archives"]]))
+    card_meta["archive_manifests"] = manifests
+    card_meta["repositories"] = sorted(set(card_meta.get("repositories", []) + targets))
+    card_meta["discovery_urls"] = list(dict.fromkeys(card_meta.get("discovery_urls", []) + [url]))
+    capture_path = relative(root, destination)
+    body = body.replace(relative(root, item), capture_path)
+    if capture_path not in body:
+        body += f"\n\n## Capture Provenance\n\n- `{capture_path}`\n"
+    meta["status"] = "processed"
+    _, source_body = document(item)
+    try:
+        write(card_path, markdown(card_meta, body))
+        # Validate unique cards and graph before moving original evidence.
+        export_graph(root)
+        write(destination, markdown(meta, source_body))
+        item.unlink()
+    except Exception:
+        write(card_path, original_card)
+        write(item, original_source)
+        if destination.exists():
+            destination.unlink()
+        export_graph(root)
+        raise
+    return {"card": relative(root, card_path), "capture": capture_path, "status": "processed"}
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Inbox → 实际内容 → 审阅 Markdown → 图谱；不会自动语义分流或推送 Git")
+    parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
+    sub = parser.add_subparsers(dest="command", required=True)
+    sub.add_parser("inbox", help="阅读所有待处理记录，列出原文与候选仓库")
+    p = sub.add_parser("read-x", help="调用 gallery-dl 读取原帖，输出供 Codex 审阅")
+    p.add_argument("url")
+    p.add_argument("--cookies", type=Path)
+    p.add_argument("--output", type=Path)
+    p = sub.add_parser("decide", help="记录 Codex 实际阅读后作出的分流")
+    p.add_argument("--item", required=True)
+    p.add_argument("--kind", choices=["project", "post", "mixed", "web", "unresolved"], required=True)
+    p.add_argument("--repository", action="append", default=[])
+    p.add_argument("--evidence", required=True)
+    p = sub.add_parser("archive", help="执行已确认的内容归档")
+    p.add_argument("--item", required=True)
+    p.add_argument("--post-json", type=Path)
+    p.add_argument("--html-file", type=Path)
+    p = sub.add_parser("archive-repo", help="独立保存已有知识卡片对应仓库")
+    p.add_argument("url")
+    p = sub.add_parser("finish", help="审阅完成后发布卡片、移动原始采集记录")
+    p.add_argument("--item", required=True)
+    p.add_argument("--card", required=True)
+    p.add_argument("--reviewed", action="store_true")
+    sub.add_parser("graph", help="导出正式卡片和本地图谱预览")
+    sub.add_parser("status", help="读取所有已提交卡片的 LightRAG 处理状态")
+    sub.add_parser("health", help="检查 LightRAG 服务连接")
+    p = sub.add_parser("sync", help="默认只预览 LightRAG 提交计划")
+    p.add_argument("--apply", action="store_true")
+    p = sub.add_parser("query", help="只检索文档和图关系；最终答案由 Codex 生成")
+    p.add_argument("question")
+    p.add_argument("--high-keyword", action="append", default=[])
+    p.add_argument("--low-keyword", action="append", default=[])
+    args = parser.parse_args()
+    root = args.root.resolve()
+    mutating = args.command in ("decide", "archive", "archive-repo", "finish", "graph") or (args.command == "sync" and args.apply)
+    lock = root / "storage/.memory.lock"
+    acquired = False
+    try:
+        if mutating:
+            lock.parent.mkdir(parents=True, exist_ok=True)
+            with lock.open("x", encoding="utf-8") as stream:
+                stream.write(str(os.getpid()))
+            acquired = True
+        if args.command == "inbox":
+            result = inbox_items(root)
+        elif args.command == "read-x":
+            result = read_x(args.url, args.cookies)
+            if args.output:
+                json_write(inside(root, args.output), result)
+        elif args.command == "decide":
+            result = decision(root, args)
+        elif args.command == "archive":
+            result = archive(root, args)
+        elif args.command == "archive-repo":
+            result = archive_repository(root, args.url)
+        elif args.command == "finish":
+            result = finish(root, args)
+        elif args.command == "graph":
+            result = export_graph(root)
+        elif args.command == "sync":
+            result = sync(root, args.apply)
+        elif args.command == "status":
+            result = index_status(root)
+        elif args.command == "health":
+            result = api("/health")
+        elif args.command == "query":
+            result = retrieve(args.question, args.high_keyword, args.low_keyword)
+        print(json.dumps(result, ensure_ascii=False, indent=2, default=str))
+    except Exception as error:
+        print(f"错误：{error}", file=sys.stderr)
+        return 1
+    finally:
+        if acquired:
+            lock.unlink(missing_ok=True)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

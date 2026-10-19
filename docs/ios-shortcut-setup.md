@@ -1,34 +1,17 @@
 # iPhone 快捷指令：一步步搭建 AI Inbox
 
-按下面顺序在 iPhone 上搭建一个简单版本：从分享表单接收链接，并把 Markdown 记录直接写入 `tony33-code/my-ai-memory` 的 `inbox/` 根层。所有记录都是 `inbox/*.md`，不按日期建立子目录。第一版固定使用标题 `Saved Link`、来源 `Web` 和类型 `web`；不抓取网页正文，也不自动摘要或分类。
+按下面顺序在 iPhone 上搭建 AI Inbox：从分享表单接收链接，并把 Markdown 记录直接写入 `tony33-code/my-ai-memory` 的 `inbox/` 根层。所有记录都是 `inbox/*.md`，不按日期建立子目录。采集固定使用标题 `Saved Link`、来源 `Web` 和类型 `web`；不抓取网页正文，也不自动摘要或分类。
 
 ## 实现概览、支持范围与当前状态
 
 - 使用流程：从 iPhone 分享表单接收 URL，经 GitHub Contents API 的 PUT 请求创建 Markdown 文件；GitHub 会为文件写入生成 commit。
-- 可分享 Safari、GitHub、X 等来源提供的链接。当前简版统一记录为来源 Web、类型 web、标题 Saved Link，不自动判断来源类型或提取网页标题。
+- 可分享 Safari、GitHub、X 等来源提供的链接。快捷指令统一记录为来源 Web、类型 web、标题 Saved Link，不自动判断来源类型或提取网页标题。
 - 记录包含 Front Matter、标题、来源、原始 URL、捕获说明和待分析备注。文件直接写入 inbox/ 根层，文件名使用连字符分隔的日期时间，不创建日期子目录。
 - 不抓取网页正文或 X 推文，不自动摘要或分类，也不保存图片和截图。
 - 快捷指令尚需用户在 iPhone 上创建并验收；这份设置文档不代表设备端已经安装或通过端到端验证。
 - Fine-grained token 仅授权 my-ai-memory 仓库的 Contents: Read and write。不要授予 Admin 或 Actions / Workflows 权限，也不要分享、截图或提交 token。
 
-## 已经搭建过快捷指令时：只修正日期和路径
-
-保留 `inbox/` 目录。之前生成 `inbox/2026/10/14` 是因为日期变量带有 `/`；GitHub 把 API 地址中的每个 `/` 当成路径分隔符，因而显示出年、月子目录。
-
-在现有快捷指令中按下面方式改：
-
-1. 保留 **Current Date**（当前日期）动作和 **SharedURL** 变量。删除 `Now`、`CaptureDate`、`FileStamp` 这三个 **Set Variable**（设定变量）动作。
-2. 打开第一个 **Format Date**（格式化日期），输入改选 **Current Date** 动作的结果；格式设为 `yyyy-MM-dd`，时间格式选「无」。
-3. 打开第二个 **Format Date**，输入也改选 **Current Date** 动作的结果；格式设为 `yyyy-MM-dd-HHmmss`，时间格式选「无」。
-4. 在 Markdown **Text** 动作的 `created:` 后，插入第一个 **Format Date** 的蓝色圆角输出标签；在 `## URL` 下插入 `SharedURL` 标签。
-5. 在 API 地址 **Text** 动作中，保留固定前缀 `https://api.github.com/repos/tony33-code/my-ai-memory/contents/inbox/`，在末尾 `/` 后插入第二个 **Format Date** 的蓝色圆角输出标签，再紧接着输入 `-web.md`。
-6. 在 API 请求前临时添加 **Show Result**（显示结果）检查地址。必须看到类似 `/inbox/2026-10-14-180100-web.md` 的单层路径；确认没有 `/2026/10/14/` 后，再执行上传。
-
-这只修正 iPhone 快捷指令和本文档。`scripts/capture.py` 已经把 `.md` 文件平铺保存在本地 `inbox/` 根层，不需要改 Python 代码。
-
-## 关于直接导入
-
-我无法从当前 Windows 工作区提供可直接添加的签名 `.shortcut` 文件或 iCloud 链接。脚本生成的原始 `.shortcut` 文件不能保证 iPhone 接受；Apple 的官方分享流程需要从「快捷指令」App 分享 iCloud 链接或经过验证的文件。当前环境没有你的 Apple 设备或 Apple 账户会话，无法替你完成验证和发布。下面是手机上从空白开始的完整操作步骤。
+本文提供从空白创建的步骤；没有可直接导入的已签名 `.shortcut` 文件或 iCloud 分享链接。
 
 ## 第一步：创建 GitHub Token
 
@@ -185,11 +168,7 @@ https://api.github.com/repos/tony33-code/my-ai-memory/contents/inbox/2026-10-14-
 3. 检查显示的 API 响应；然后打开私有仓库 `tony33-code/my-ai-memory`，进入 `inbox/`。
 4. 新 Markdown 应直接显示在 `inbox/` 中，不会有 `2026/10/14/` 这样的子目录。确认 `created` 日期、原始 URL 和 Front Matter 正确。文件名应类似 `2026-10-14-153012-web.md`。
 
-5. 再从 GitHub 分享仓库链接，确认链接也能保存且保留原始 URL。当前简版的来源字段仍会显示 Web，这是预期行为。
-
-## 后续增强
-
-只有 V1 稳定后，再考虑自动读取网页标题、获取网页或推文正文、添加快速备注、保存图片或生成 AI 摘要。这些能力不属于当前实现。
+5. 再从 GitHub 分享仓库链接，确认链接也能保存且保留原始 URL。快捷指令的来源字段仍会显示 Web，这是预期行为。
 
 ## 常见错误
 

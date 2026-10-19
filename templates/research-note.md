@@ -1,7 +1,14 @@
 ---
 type: web
-status: processed
+status: analyzing
 created: YYYY-MM-DD
+record_kind: knowledge_card
+card_id: article-topic
+subcategory: ""
+graph_include: false
+summary: ""
+key_points: []
+archive_manifests: []
 ---
 
 # Article or Paper Title

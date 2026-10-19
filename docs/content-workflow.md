@@ -1,0 +1,182 @@
+# 内容整理、归档与 LightRAG 使用
+
+## 各环节负责什么
+
+**Inbox 收链接 → Codex 通过 MCP 读取、下载、归档、整理 Markdown 和实体关系 → 免费本地嵌入 → LightRAG 存储与检索 → Codex 回查证据并回答。**
+
+- Inbox：手机分享流程和 capture.py 负责平铺保存 `inbox/*.md`。
+- Codex：按用户请求执行，判断实际收藏主体、选择下载工具、核实来源、整理正式文档。GitHub 优先总结固定 commit 的 README，必要时再查实现。
+- 下载工具：Git 保存仓库与 LFS；gallery-dl 读取 X；trafilatura 提取网页正文。SingleFile 可辅助保存复杂或登录后的网页，导出的 HTML 可直接导入。工具均有免费开源实现，使用仍受原站访问条件影响。
+- Markdown/Git：保存正式知识和来源记录。源码、正文和附件放在当前项目的 `storage/`，不会因为建图而删除。GitHub 提交和推送按用户明确要求执行。
+- LightRAG：接收审阅后的 Markdown 和 Codex 提取的关系，负责索引、检索和图谱展示；不扫描 Inbox、不直接索引代码、不调用生成模型。Ollama 仅运行免费的 BGE-M3 嵌入模型。
+
+## 1. 安装本地整理工具
+
+在项目根目录使用 Python 3.10+：
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe scripts/memory.py --help
+```
+
+以下命令均在项目根目录执行。下载的仓库只做归档和阅读，不执行其中代码。
+
+## 2. 由 Codex 阅读和分流
+
+你可以直接说：“整理 Inbox，下载实际内容，按 README 优先的规则归档并入库。”后面的命令由 Codex 执行，不要求你手工逐条操作。
+
+先读取所有待处理记录：
+
+```powershell
+.\.venv\Scripts\python.exe scripts/memory.py inbox
+```
+
+Codex 打开来源，决定该条属于以下哪一种，再记录阅读依据：
+
+- `project`：GitHub 链接或主要介绍 GitHub 项目的 X。核实仓库，保存代码和文档；保留 X 发现链接，不额外创建导流推文卡。
+- `post`：普通 X 图文。保存实际正文、作者、发布时间、附件后整理。
+- `mixed`：项目加独立观点/教程。保存仓库和有价值的推文原文，可在同一正式卡片中分节。
+- `web`：网页、文章。保存 HTML 和正文；本版不会自动下载网页引用的外部图片、视频或动态资源。
+- `unresolved`：无法读取或仓库不明确。记录原因，保留 Inbox，不猜测。
+
+例：
+
+```powershell
+.\.venv\Scripts\python.exe scripts/memory.py decide --item inbox/example.md --kind project --repository https://github.com/OWNER/REPO --evidence "已读取原帖；正文明确介绍该仓库，已核对仓库 README 与项目名称"
+.\.venv\Scripts\python.exe scripts/memory.py archive --item inbox/example.md
+```
+
+这里的路径和仓库是示例，执行时替换为实际条目。`decide` 记录 Codex 的判断，不使用标题关键词自动判断。采集记录修改后需要重新分流。
+
+## 3. 下载实际内容
+
+### GitHub：代码必须保存，README 优先总结
+
+`archive` 用 Git 镜像保存代码历史，固定 commit 引用，并抽出各级 README 供阅读。镜像形式避免在 Windows 检出不兼容的文件名。LFS 会尝试下载并校验；GitHub HTTPS 子模块按固定 commit 递归归档，其他主机或无法读取的子模块报告不完整。子模块或 LFS 未保存成功时禁止完成条目，不会把 gitlink/指针当作完整代码。
+
+已有卡片可单独归档其仓库：
+
+```powershell
+.\.venv\Scripts\python.exe scripts/memory.py archive-repo https://github.com/handsomestWei/patent-disclosure-skill
+```
+
+命令返回 commit、README 路径、固定版本证据 URL 和 manifest。Codex 优先读根 README，总结定位、功能、安装、使用示例及限制，标明“README 自述”；缺少信息就说明 README 未写。代码保存完整并不等于代码经过运行验证。仓库外的 Release 安装包、Issues、Wiki 不包含在 Git 镜像范围内。
+
+目录：`storage/repositories/owner/repo/mirror.git`、`versions/commit/manifest.json`。同一仓库复用镜像，各版本保留固定引用，不自动清理旧版本。
+
+### X：先读再判断是否需要保存原帖
+
+```powershell
+.\.venv\Scripts\python.exe scripts/memory.py read-x https://x.com/USER/status/POST_ID --output storage/imports/post.json
+```
+
+需要登录时附加 `--cookies C:\本机私密目录\cookies.txt`，使用 Netscape 格式 Cookie 文件。不要把 Cookie 放进 Inbox、卡片或提交到 Git。读取失败可改用浏览器；不可访问就留待处理。
+
+Codex 核对输出属于原帖而非回复，检查作者、发布时间、正文和附件是否齐全。若需保存上下文，将实际读到的上下文写入导入 JSON 的 `context` 字段。长线程应分条读取和归档，不能声称只读首帖已保存整个线程。
+
+若是普通图文或混合内容，使用 `templates/post-import.json` 的格式保存原文；`media` 可填实际媒体 URL 或相对 JSON 所在位置的文件路径，每项提供 `.jpg`、`.mp4` 等 `extension`。没有附件则 `media: []`。核对后设置 `media_complete: true`，再执行：
+
+```powershell
+.\.venv\Scripts\python.exe scripts/memory.py decide --item inbox/example.md --kind post --evidence "已核对原帖正文、作者、时间及全部附件"
+.\.venv\Scripts\python.exe scripts/memory.py archive --item inbox/example.md --post-json storage/imports/post.json
+```
+
+导入的原始 JSON、正文和媒体保存在 `storage/posts/`，媒体记录 SHA256。任何附件下载失败均标记不完整，禁止完成条目。特殊流媒体下载可另用免费工具保存为本地文件后导入。
+
+### 网页：提取正文，复杂页面可导入浏览器保存的 HTML
+
+```powershell
+.\.venv\Scripts\python.exe scripts/memory.py decide --item inbox/article.md --kind web --evidence "已阅读文章，核对来源和正文"
+.\.venv\Scripts\python.exe scripts/memory.py archive --item inbox/article.md
+```
+
+如果正文为空或网站需要浏览器，使用 SingleFile 保存实际页面，再执行 `archive --item inbox/article.md --html-file C:\保存位置\article.html`。HTML 和提取的正文保存在 `storage/web/`。PDF、外部视频等需另用合适工具下载并记录，不能把正文 HTML 当作附件已保存。
+
+## 4. 整理正式 Markdown，再完成 Inbox 条目
+
+### 记录与分类约定
+
+- 采集记录使用 `type`、`status`、`created`，类型为 `github`、`x` 或 `web`；`type` 保留最初发现来源，通过 X 找到的项目仍保留原记录的 `type: x`。
+- 状态为 `inbox`（待处理）、`analyzing`（处理中）、`processed`（整理完成）、`archived`（保留但暂不研究）。只有用户认可后才将低价值条目标为 `archived`，不删除原始收藏。
+- 用户指定条目或范围时只处理指定范围；要求整理整个 Inbox 时先清点并阅读全部待处理记录。结果说明完成条目、仍待处理条目及阻塞原因，不自动生成日报。
+- 分类：机器人/VLA/控制放 `robotics/`；LLM/Agent/RAG/MCP 放 `llm/`；论文/研究文章放 `papers/`；软件/库/开发工具放 `tools/`。跨类别内容按主要贡献归类并注明关联类别。需要更细的浏览分类时，在知识卡片 front matter 使用可选 `subcategory`，不为每个细分主题新建目录；`tools/` 当前包括 AI 视频与动画制作、视觉设计与图片生成、AI 游戏与互动创作、内容运营与创作者工具、产品使用与订阅经验、开发与设计参考、金融信息与市场工具。
+
+按内容主体选择 `templates/project.md`、`x-post.md` 或 `research-note.md`。Codex 写入对应分类目录；原始记录与正式卡片各有用途，只有正式卡片进入 LightRAG。
+
+卡片应包含：原始发现 URL、核实后的主体 URL、归档 commit/manifest、原始采集记录路径、来源自述、核实事实、分析判断、待核实项。相同仓库更新同一正式卡片，追加发现来源，不重复建项目卡。
+
+知识卡片 Front Matter 还应填写 `summary` 和 `key_points`：摘要用一至两句话说明内容主体、主要价值及关键限制；要点列出 2–4 条读者最需要记住的信息。内容必须来自已阅读并核对的卡片，区分来源自述、已核实事实和分析判断，不把未知项写成结论。它们用于卡片总览与检索展示，不替代正文、来源链接或证据。
+
+模板初始 `status: analyzing`、`graph_include: false`。完成实际内容核对和卡片审阅后：
+
+```powershell
+.\.venv\Scripts\python.exe scripts/memory.py finish --item inbox/example.md --card tools/example.md --reviewed
+```
+
+命令检查归档完整性和来源，设置 `record_kind: knowledge_card`、稳定 `card_id`、`status: processed`、`graph_include: true`，将原采集记录移动到同一分类目录。原始 URL、正文、备注保留。失败不移走 Inbox。`--reviewed` 表示 Codex 已实际核对内容，脚本本身不能判断总结是否准确。
+
+已有卡片也须完成实际内容归档与审阅，并补齐上述字段及 `archive_manifests` 才能入库。
+
+## 5. 本机启动与 MCP
+
+- 双击根目录 `start.cmd`：启动 Docker、检查并下载嵌入模型、启动 LightRAG 和本机知识阅览服务，并打开 `http://127.0.0.1:8762`。首次下载可能耗时较长。直接打开 `storage/graph/index.html` 仍可浏览，但删除按钮不可用。
+- 如页面要求 API Key，启动入口已将本机密钥复制到剪贴板，粘贴即可。密钥只存在未提交的 `deploy/lightrag/.env`。
+- 双击 `stop.cmd` 停止服务，数据保留。模型和资料都在当前项目 `storage/`。
+- 知识阅览页的“返回上一级”恢复此前的视图和筛选。点击“删除”后需再点一次“确认删除”才会启动删除事务，不要求输入标题；事务启动后可关闭进度窗口，服务端继续处理，页面保留可重新打开的进度提示。仅限 `record_kind: knowledge_card`、`status: processed`、`graph_include: true` 的正式卡片。卡片、未被其他卡片共享的原始采集记录及来源归档会一并移入 `storage/trash/`；阅览页的“回收站”可查看条目，并逐条恢复或永久清理，支持搜索和分页。恢复前核对目标路径与文件校验值，不覆盖已存在内容；恢复时将卡片和独占来源移回原位，重建本地图谱并同步完整 LightRAG 卡片集，索引完成后才从回收站移出。任何一步失败都回滚并核对图谱与索引；无法回滚时保留待恢复状态，允许重试。共享来源保留。删除期间更新本地图谱，只有 LightRAG 新索引成功后才算完成；失败需恢复卡片和已移动来源。永久清理时同时删除含目标卡片的非活动 LightRAG 快照，保留当前活动索引及其他快照，并保留不含正文的删除审计记录。
+- 删除事务持有项目写入锁，校验页面版本与本地文件一致后，先重建本地图谱，再按完整卡片语料重建 LightRAG 快照。某卡片的边会移除；只有它引用的实体会消失，其他卡片继续引用的共享实体及其证据保留。LightRAG 新快照成功并确认卡片清单一致后才报告删除完成；失败则恢复原卡片并重建本地图谱，上一份可用索引由适配层保留。
+- MCP 已通过 `codex mcp add` 注册为 `my_ai_memory`。重新打开 Codex 聊天以加载工具；换目录或重建环境后，可执行 `scripts/register-mcp.ps1` 重新注册。
+- 嵌入模型为 BGE-M3，1024 维，当前已下载完成。下载记录在 `storage/runtime/download-status.txt`，完成后生成 `storage/runtime/download.complete`。
+
+本机需要 Python 3.10+、Git 和 Docker Desktop。安装依赖见前文；LightRAG 固定使用官方 v1.5.7 镜像，附加本项目适配入口 `deploy/lightrag/codex_server.py`，默认仅监听本机。
+
+`LLM_MODEL=disabled-codex-external` 是上游配置解析所需的占位值，不是需要下载的模型。服务主动拒绝生成调用，不需要 OpenAI API Key，也不下载 Qwen。Codex 自身的操作使用其当前登录方式和套餐额度。
+
+## 6. Codex 通过 MCP 整理和查询
+
+你可以直接说：“整理 Inbox，保存实际内容，提取有证据的实体关系并入库。”
+
+工具流程：
+
+1. `list_inbox`、`read_x`、`read_document`：实际阅读来源。
+2. `record_decision`、`archive_source`：记录 Codex 的判断并下载归档。
+3. `save_knowledge_card`：保存 Codex 编写的卡片及 `knowledge-graph` JSON；初始排除索引。
+4. `finish_capture`：核对完成后发布卡片并保留原始采集记录。
+5. `submit_curated_knowledge`：默认预览，`apply: true` 才提交。
+6. `knowledge_status`：确认入库任务 `processed`；queued/processing 不代表完成。
+7. `search_knowledge`：Codex 提供检索问题和高层主题、实体关键词，取回文档片段、关系和引用，然后由 Codex 回查原文并回答。
+
+MCP 不会反过来调用 Codex，也不读取 Codex 登录令牌。文档理解、提取关系和最终生成答案都在当前 Codex 会话中完成；后台只有下载与嵌入计算。
+
+命令行也可使用同一接口：
+
+```powershell
+.\.venv\Scripts\python.exe scripts/memory.py sync
+.\.venv\Scripts\python.exe scripts/memory.py sync --apply
+.\.venv\Scripts\python.exe scripts/memory.py status
+.\.venv\Scripts\python.exe scripts/memory.py query "有哪些专利相关工具？" --high-keyword "专利" --low-keyword "中国专利.skill"
+```
+
+`query` 只返回证据数据，不自动生成答案。未传关键词时只做向量检索，不调用模型生成关键词。
+
+### 关系、来源和索引更新
+
+正式卡片中的 `knowledge-graph` 块由 Codex 在阅读来源后编写，节点使用稳定 id、label、type；每条边包含 source、target、relation、evidence 和 status。status 为 verified、source_claim 或 analysis，分别表示核实事实、来源自述或分析判断。没有关系块的卡片可做向量检索，但不会自动生成关系。
+
+LightRAG 的图存储是无向的；适配层将原始关系方向、谓词、证据状态和各来源路径保存在描述中，不把显示的一条边简化为单个事实。跨卡片共享实体保留多份来源。
+
+每次同步按全部正式卡片重建一个独立索引，成功后原子切换。更新和移除卡片时再次同步即可，无需手工删除旧文档。失败保留上一份可用索引；中断任务显示 interrupted，重新提交会使用新目录重建。旧索引不自动删除，防止丢失恢复依据。
+
+WebUI 用于查看已入库文档和 LightRAG 图谱。其自动上传、关系修改和聊天生成入口不属于本工作流；请从 Codex 调用 MCP。服务已禁用常规生成与自动文档处理接口。
+
+## 7. 预览、备份与当前状态
+
+`memory.py graph` 导出正式卡片和独立本地图谱预览到 `storage/graph/index.html`。由 `start.cmd` 提供的本机阅览服务在 `http://127.0.0.1:8762` 展示该页，并提供受校验的删除及独立页面式回收站（支持搜索、分页、恢复和逐条或全部清理）；恢复会校验原位置，重建本地图谱并同步完整 LightRAG 卡片集，成功后才从回收站移出，失败回滚并核对索引；删除任务状态保存在 `storage/delete-jobs/`，审计记录保存在 `storage/deletion-log.jsonl`。永久清理会移除回收站中的卡片和已收纳来源，以及含这些卡片的非活动 LightRAG 快照；当前活动索引、其他快照和不含正文的审计记录保留。正式 LightRAG 图谱由同一份关系数据加嵌入索引构建，不再由后台模型二次抽取。
+
+`storage/` 和 `.venv/` 不提交 Git。Markdown 由 Git 保存；实际代码、媒体、嵌入模型和索引需另外备份整个 `storage/`。单独克隆知识库不能恢复它们。
+
+本机已完成下载和部署：BGE-M3 1024 维嵌入、LightRAG 服务、MCP 注册及连接均正常。已将 patent-disclosure-skill 正式卡片入库，形成 4 个实体、3 条关系；文档页显示已完成，图谱页显示对应节点与边；MCP 检索返回正文、关系和分类目录中的来源路径。服务重启后非空检索仍正常，重复提交未新增卡片。生成模型调用保持禁用。
+
+本次只整理并入库 1 张已有示例卡片，未批量处理其他收藏。多卡片的大规模性能、异常断电和所有来源网站的兼容性未全面验证。下载日志与部署状态记录在 `storage/runtime/`。
+
+官方参考：[LightRAG](https://github.com/HKUDS/LightRAG/tree/v1.5.7)、[Codex MCP](https://learn.chatgpt.com/docs/extend/mcp)、[gallery-dl](https://github.com/mikf/gallery-dl)、[trafilatura](https://trafilatura.readthedocs.io/)、[SingleFile](https://github.com/gildas-lormeau/SingleFile)。

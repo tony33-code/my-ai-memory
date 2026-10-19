@@ -1,0 +1,10 @@
+{
+  "url": "https://x.com/AUTHOR/status/123456789",
+  "author": "AUTHOR",
+  "published": "实际发布时间，含时区",
+  "text": "实际读取到的原帖正文，不是模型摘要",
+  "media_complete": false,
+  "media": [
+    {"path": "image.jpg", "extension": ".jpg"}
+  ]
+}

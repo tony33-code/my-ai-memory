@@ -1,7 +1,14 @@
 ---
 type: x
-status: processed
+status: analyzing
 created: YYYY-MM-DD
+record_kind: knowledge_card
+card_id: x-post-topic
+subcategory: ""
+graph_include: false
+summary: ""
+key_points: []
+archive_manifests: []
 ---
 
 # X Post Topic
