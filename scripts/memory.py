@@ -8,7 +8,7 @@ import re
 import sys
 from pathlib import Path
 
-from aimemory.archive import archive_post, archive_repository, archive_web
+from aimemory.archive import archive_post, archive_repository, archive_web, compact_repositories
 from aimemory.common import CATEGORIES, digest, document, inbox_items, inside, job_path, json_read, json_write, markdown, now, relative, repository, source_url, write
 from aimemory.graph import api, cards, export_graph, sync, index_status, retrieve
 from aimemory.xreader import read_x
@@ -57,7 +57,11 @@ def finish(root, args):
     bundle = json_read(folder / "archive.json")
     if bundle["decision"]["source_sha256"] != digest(item.read_bytes()):
         raise ValueError("采集记录已更改，需重新核对归档")
-    if not bundle["complete"] or not all(json_read(inside(root, a["manifest"])).get("complete") for a in bundle["archives"]):
+    archive_manifests = [json_read(inside(root, archive["manifest"])) for archive in bundle["archives"]]
+    if not bundle["complete"] or not all(
+        manifest.get("complete") and manifest.get("local_content_retained") is not False
+        for manifest in archive_manifests
+    ):
         raise ValueError("实际内容归档尚不完整，保留 Inbox")
     card_path = inside(root, args.card)
     if card_path.parent.name not in CATEGORIES or card_path.parent.parent != Path(root):
@@ -130,6 +134,10 @@ def main():
     p.add_argument("--html-file", type=Path)
     p = sub.add_parser("archive-repo", help="独立保存已有知识卡片对应仓库")
     p.add_argument("url")
+    p = sub.add_parser("compact-repos", help="按体积阈值移除超大 Git 镜像的历史")
+    p.add_argument("--threshold-mb", type=float, default=100)
+    p.add_argument("--remove-stale-snapshot-mirrors", action="store_true",
+                   help="仅在源码 ZIP 校验通过时清理快照仓库旁残留的旧镜像")
     p = sub.add_parser("finish", help="审阅完成后发布卡片、移动原始采集记录")
     p.add_argument("--item", required=True)
     p.add_argument("--card", required=True)
@@ -145,7 +153,7 @@ def main():
     p.add_argument("--low-keyword", action="append", default=[])
     args = parser.parse_args()
     root = args.root.resolve()
-    mutating = args.command in ("decide", "archive", "archive-repo", "finish", "graph") or (args.command == "sync" and args.apply)
+    mutating = args.command in ("decide", "archive", "archive-repo", "compact-repos", "finish", "graph") or (args.command == "sync" and args.apply)
     lock = root / "storage/.memory.lock"
     acquired = False
     try:
@@ -166,6 +174,9 @@ def main():
             result = archive(root, args)
         elif args.command == "archive-repo":
             result = archive_repository(root, args.url)
+        elif args.command == "compact-repos":
+            result = compact_repositories(root, args.threshold_mb, args.remove_stale_snapshot_mirrors,
+                                          progress=lambda item: print(json.dumps(item, ensure_ascii=False), flush=True))
         elif args.command == "finish":
             result = finish(root, args)
         elif args.command == "graph":

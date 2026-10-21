@@ -106,7 +106,10 @@ def payload_for(documents):
         full_docs[doc_id] = {"content": text, "file_path": path}
 
         def add_chunk(content, alias):
-            content = f"Canonical Markdown: {path}\n\n{content}"
+            # LightRAG strips surrounding whitespace from custom chunks before
+            # persisting them. Normalize first so our expected chunk ID matches
+            # the ID that `ainsert_custom_kg` stores (notably at newline edges).
+            content = f"Canonical Markdown: {path}\n\n{content}".strip()
             chunks.append({"content": content, "source_id": alias, "file_path": source_name,
                            "chunk_order_index": len(chunks)})
             chunk_docs[compute_mdhash_id(content, prefix="chunk-")] = doc_id

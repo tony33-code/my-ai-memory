@@ -24,6 +24,7 @@ def cards(root):
             manifests = meta.get("archive_manifests", [])
             if not manifests:
                 raise ValueError("正式卡片缺少实际内容归档：" + str(path))
+            archived_posts = []
             for manifest_path in manifests:
                 archived = json_read(inside(root, manifest_path))
                 if archived.get("complete") is not True:
@@ -31,9 +32,12 @@ def cards(root):
                 content = archived.get("mirror") if archived.get("kind") == "github" else archived.get("content")
                 if not content or not inside(root, content).exists():
                     raise ValueError("归档实际内容丢失：" + manifest_path)
+                if archived.get("kind") == "x":
+                    archived_posts.append(manifest_path)
             ids.add(card_id)
             result.append({"id": card_id, "path": relative(root, path), "text": body,
-                           "sha256": digest(path.read_bytes()), "metadata": meta})
+                           "sha256": digest(path.read_bytes()), "metadata": meta,
+                           "archived_posts": archived_posts})
     return result
 
 

@@ -53,7 +53,7 @@ Codex 打开来源，决定该条属于以下哪一种，再记录阅读依据�
 
 ### GitHub：代码必须保存，README 优先总结
 
-`archive` 用 Git 镜像保存代码历史，固定 commit 引用，并抽出各级 README 供阅读。镜像形式避免在 Windows 检出不兼容的文件名。LFS 会尝试下载并校验；GitHub HTTPS 子模块按固定 commit 递归归档，其他主机或无法读取的子模块报告不完整。子模块或 LFS 未保存成功时禁止完成条目，不会把 gitlink/指针当作完整代码。
+`archive` 用 Git 镜像保存代码，并固定 commit、抽出各级 README 供阅读。归档后按 `mirror.git` 实际占用判断体积：不超过 100 MB（100,000,000 字节）时保留完整 Git 历史；超过该值时先校验最新 commit 的 Git 树、LFS 对象和子模块归档，再将镜像替换成只含该 commit 的浅快照。历史版本 manifest 保留作记录，并标明本地代码已移除及当前保留的 commit。快照本身仍可能超过 100 MB；此规则只裁掉历史，不改动最新代码树。镜像形式避免在 Windows 检出不兼容的文件名。GitHub HTTPS 子模块按固定 commit 独立递归归档，其他主机或无法读取的子模块报告不完整。子模块或 LFS 未保存成功时禁止完成条目，不会把 gitlink/指针当作完整代码。
 
 已有卡片可单独归档其仓库：
 
@@ -63,7 +63,15 @@ Codex 打开来源，决定该条属于以下哪一种，再记录阅读依据�
 
 命令返回 commit、README 路径、固定版本证据 URL 和 manifest。Codex 优先读根 README，总结定位、功能、安装、使用示例及限制，标明“README 自述”；缺少信息就说明 README 未写。代码保存完整并不等于代码经过运行验证。仓库外的 Release 安装包、Issues、Wiki 不包含在 Git 镜像范围内。
 
-目录：`storage/repositories/owner/repo/mirror.git`、`versions/commit/manifest.json`。同一仓库复用镜像，各版本保留固定引用，不自动清理旧版本。
+目录：`storage/repositories/owner/repo/mirror.git`、`versions/commit/manifest.json`。100 MB 以下的仓库可在同一镜像中保留多个固定版本；超过门槛时只保留最新归档 commit 的代码对象，旧 manifest 仍记录原 SHA 与移除状态。
+
+检查并按当前策略迁移已归档仓库：
+
+```powershell
+.\.venv\Scripts\python.exe scripts/memory.py compact-repos --threshold-mb 100
+```
+
+只有明确需要清理先前转成 ZIP 快照后留下的旧镜像时，才加 `--remove-stale-snapshot-mirrors`；脚本会先校验 ZIP SHA256 和解压目录。
 
 ### X：先读再判断是否需要保存原帖
 

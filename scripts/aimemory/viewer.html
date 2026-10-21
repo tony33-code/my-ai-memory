@@ -72,6 +72,8 @@
     .global-card-link{display:block;width:100%;margin:8px 0;padding:8px 10px;text-align:left;background:#25292d;border:1px solid #40474d;border-radius:6px;color:#e2e5e7;cursor:pointer}
     .global-card-link:hover{border-color:#78bdca}
     .global-card-link small{display:block;margin-top:3px;color:#aeb8bc}
+    .archive-link{display:inline-flex;align-items:center;border:1px solid #42697a;border-radius:8px;padding:7px 10px;background:#1a303b;color:#b8edf5;font-size:13px;text-decoration:none}
+    .archive-link:hover{border-color:var(--cyan);background:#203b48}
     #graph-view.is-global:fullscreen{width:100vw;height:100vh;min-height:0;padding:0}
     #graph-view.is-global:fullscreen .graph-global-panel{min-height:0}
     #graph-view.is-global:fullscreen .graph-global-meta{top:12px}
@@ -333,6 +335,12 @@
       if(!Array.isArray(values)||!values.length)return;const heading=document.createElement('h3');heading.textContent=label;target.append(heading);const list=document.createElement('div');list.className='source-links';
       for(const value of values){const a=safeLink(value);if(a)list.append(a)}if(list.childNodes.length)target.append(list);
     }
+    function addArchiveLink(target,card){
+      if(!managementApiAvailable||!Array.isArray(card.archived_posts)||!card.archived_posts.length)return;
+      const heading=document.createElement('h3');heading.textContent='本地原帖归档';target.append(heading);
+      const link=document.createElement('a');link.className='archive-link';link.href=`/archive/${card.path.split('/').map(encodeURIComponent).join('/')}`;
+      link.textContent='打开已下载原帖和附件';link.target='_blank';link.rel='noopener noreferrer';target.append(link);
+    }
     function renderDetail(card){
       const panel=document.querySelector('#card-detail');panel.replaceChildren();if(!card){const empty=document.createElement('p');empty.className='empty';empty.textContent='选择一张卡片查看摘要和证据。';panel.append(empty);return}
       const meta=metaOf(card),header=document.createElement('div');header.className='detail-header';const title=document.createElement('h2');title.textContent=titleOf(card);header.append(title);
@@ -340,7 +348,7 @@
       const badges=document.createElement('div');badges.className='badges';badges.append(makeBadge(categoryName(categoryOf(card)),'category'));if(subcategoryOf(card))badges.append(makeBadge(subcategoryOf(card),'subcategory'));badges.append(makeBadge(typeName(meta.type),'source'),makeBadge(meta.status==='processed'?'已入库':'待处理'),makeBadge(isRead(card)?'已读':'未读',isRead(card)?'read':'unread'));if(meta.created)badges.append(makeBadge(meta.created,'date'));panel.append(badges);
       const summary=document.createElement('p');summary.className='detail-summary';summary.textContent=meta.summary||'这张卡片还没有摘要。';panel.append(summary);
       const points=Array.isArray(meta.key_points)?meta.key_points:[];if(points.length){const heading=document.createElement('h3');heading.textContent='核心要点';panel.append(heading);const ul=document.createElement('ul');ul.className='detail-points';for(const point of points){const li=document.createElement('li');li.textContent=point;ul.append(li)}panel.append(ul)}
-      addLinkGroup(panel,'发现来源',meta.discovery_urls);addLinkGroup(panel,'关联仓库',meta.repositories);
+      addLinkGroup(panel,'发现来源',meta.discovery_urls);addArchiveLink(panel,card);addLinkGroup(panel,'关联仓库',meta.repositories);
       const sections=parseSections(card.text),list=document.createElement('div');list.className='section-list';
       for(const section of sections){const details=document.createElement('details');if(['Verified Facts','Verified Details','Analysis','Unknowns and Limits'].includes(section.title))details.open=true;const summary=document.createElement('summary');summary.textContent=section.title;const body=document.createElement('div');body.className='section-body';renderMarkdown(body,section.text);details.append(summary,body);list.append(details)}panel.append(list);
     }
