@@ -6,6 +6,8 @@
 
 双击 `start.cmd` 启动本机服务并打开知识阅览页；如 LightRAG 页面要求 API Key，直接粘贴启动入口复制的本机密钥。`stop.cmd` 停止服务并保留资料。重新打开 Codex 聊天后可使用已注册的 `my_ai_memory` MCP。
 
+多台设备同步 `storage/posts/` 和 `storage/web/` 时，可通过 Tailscale 连接 Syncthing 做双向增量同步，并用仓库里的 SHA-256 清单验收；实际归档文件不会上传 GitHub。配置流程见 [多设备存储同步](docs/tailscale-storage-sync.md)。
+
 Codex 负责所有理解、提取关系和回答；本地仅运行免费的 BGE-M3 嵌入，不需要另外配置付费生成 API。
 
 ## 安装依赖

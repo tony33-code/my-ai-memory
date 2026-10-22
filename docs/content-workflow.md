@@ -101,6 +101,10 @@ Codex 核对输出属于原帖而非回复，检查作者、发布时间、正�
 
 如果正文为空或网站需要浏览器，使用 SingleFile 保存实际页面，再执行 `archive --item inbox/article.md --html-file C:\保存位置\article.html`。HTML 和提取的正文保存在 `storage/web/`。PDF、外部视频等需另用合适工具下载并记录，不能把正文 HTML 当作附件已保存。
 
+### 多设备同步 `storage/posts/` 和 `storage/web/`
+
+这两个目录不由 Git 跟踪。多设备同步前先让两台设备拉取同一 GitHub 提交并运行 `scripts/storage_sync_index.py verify`；按 [Tailscale + Syncthing 同步说明](tailscale-storage-sync.md)检查差异、临时恢复 Syncthing 文件夹，并在同步完成后两端再次验证。索引只显式接受内容变化或删除，不把单机缺失自动当作删除。
+
 ## 4. 整理正式 Markdown，再完成 Inbox 条目
 
 ### 记录与分类约定
