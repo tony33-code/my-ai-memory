@@ -7,16 +7,22 @@
 双击 `start.cmd` 启动本机服务并打开知识阅览页；如 LightRAG 页面要求 API Key，直接粘贴启动入口复制的本机密钥。`stop.cmd` 停止服务并保留资料。重新打开 Codex 聊天后可使用已注册的 `my_ai_memory` MCP。
 
 多台设备同步 `storage/posts/` 和 `storage/web/` 时，可通过 Tailscale 连接 Syncthing 做双向增量同步，并用仓库里的 SHA-256 清单验收；实际归档文件不会上传 GitHub。配置流程见 [多设备存储同步](docs/tailscale-storage-sync.md)。
+首次启动会自动准备 Python 3.12 虚拟环境和锁定依赖，并按知识卡片记录的固定 commit，以 `depth=1` 直接下载缺失的 GitHub 代码快照，避免先拉完整 Git 历史。若机器没有 `uv`，启动脚本会下载官方 Windows 程序并校验 SHA256。Git for Windows（含 Git LFS）和 Docker Desktop 需预先安装。X 帖子和网页原始归档不属于 GitHub 仓库代码；缺失时必须从 `storage/` 备份恢复，启动会列出具体路径。
 
 Codex 负责所有理解、提取关系和回答；本地仅运行免费的 BGE-M3 嵌入，不需要另外配置付费生成 API。
 
 ## 安装依赖
 
-需要 Python 3.10+ 和 Git，在项目根目录执行：
+首次启动可直接运行 `start.cmd` 完成 Python 环境准备。也可在项目根目录手动执行：
 
 ```powershell
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/setup.ps1
+```
+
+环境使用 Python 3.12；依赖版本和哈希记录在 `requirements.lock.txt`。恢复 GitHub 归档可单独预览：
+
+```powershell
+.\.venv\Scripts\python.exe scripts/memory.py restore-archives --dry-run
 ```
 
 - 手机收集：按 [iOS 快捷指令设置](docs/ios-shortcut-setup.md) 配置 AI Inbox，分享链接到 GitHub 的 `inbox/`。

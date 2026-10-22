@@ -16,7 +16,7 @@ INDEX_NAME = "storage-sync-index.json"
 SYNC_ROOTS = ("storage/posts", "storage/web")
 CHUNK_SIZE = 1024 * 1024
 VERSION_DIR = ".stversions"
-MARKER_DIR = ".stfolder"
+SYNCTHING_MARKER_DIR = ".stfolder"
 
 
 class IndexErrorDetail(ValueError):
@@ -57,7 +57,9 @@ def scan_storage(root: Path) -> dict[str, dict[str, int | str]]:
             retained_dirs = []
             for name in directory_names:
                 candidate = current_path / name
-                if name.casefold() in {VERSION_DIR.casefold(), MARKER_DIR.casefold()}:
+                if name.casefold() == VERSION_DIR.casefold():
+                    continue
+                if current_path == folder and name.casefold() == SYNCTHING_MARKER_DIR.casefold():
                     continue
                 if has_reparse_point(candidate):
                     raise IndexErrorDetail(f"同步目录中发现符号链接或重解析点：{candidate}")

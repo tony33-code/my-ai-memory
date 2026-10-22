@@ -15,4 +15,5 @@ Thumbs.db
 # Local archives, graph indexes and runtime (back up storage separately)
 /storage/
 /.venv/
+/.tools/
 /.playwright-mcp/

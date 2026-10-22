@@ -12,12 +12,17 @@
 
 ## 1. 安装本地整理工具
 
-在项目根目录使用 Python 3.10+：
+首次启动或克隆新环境时，运行 `start.cmd` 自动准备 Python 3.12 和锁定依赖；GitHub 归档按固定 commit 浅获取，Docker 镜像与嵌入模型按需下载。Windows 需预先安装 Git for Windows（含 Git LFS）和 Docker Desktop。也可单独运行安装脚本：
 
 ```powershell
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/setup.ps1
 .\.venv\Scripts\python.exe scripts/memory.py --help
+```
+
+新环境启动时会读取正式知识卡片中的 `archive_manifests`，按仓库 URL 和固定 commit 直接以 `depth=1` 获取 GitHub 代码树，不下载完整历史；固定 SHA 用于保证归档与卡片证据一致。LFS 对象和子模块仍需递归下载并逐项校验。正常归档时，大于 100 MB 的 Git 镜像仍遵守只保留该归档 commit 浅快照的规则。X 帖子和网页归档不能从 GitHub 仓库代码推导；若这些文件缺失，应从原 `storage/` 备份恢复。可用下面的命令先查看 GitHub 归档恢复计划和其余阻塞项：
+
+```powershell
+.\.venv\Scripts\python.exe scripts/memory.py restore-archives --dry-run
 ```
 
 以下命令均在项目根目录执行。下载的仓库只做归档和阅读，不执行其中代码。

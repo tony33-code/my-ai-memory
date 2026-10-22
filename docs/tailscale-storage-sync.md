@@ -1,6 +1,6 @@
 # Tailscale + Syncthing 存储同步
 
-`storage/posts/` 和 `storage/web/` 是本机归档目录，不进入 Git。Syncthing 通过 Tailscale 在设备间传输文件；仓库根目录的 `storage-sync-index.json` 由 GitHub 保存，记录相对路径、文件大小和 SHA-256，用于同步前后核对。索引排除 Syncthing 的 `.stversions` 历史版本目录和 `.stfolder` 文件夹标记目录；它们属于设备本地同步管理数据，不是归档内容。
+`storage/posts/` 和 `storage/web/` 是本机归档目录，不进入 Git。Syncthing 通过 Tailscale 在设备间传输文件；仓库根目录的 `storage-sync-index.json` 由 GitHub 保存，记录相对路径、文件大小和 SHA-256，用于同步前后核对。索引排除 Syncthing 的 `.stversions` 历史版本目录和同步根目录内的 `.stfolder` 标记目录；它们属于设备本地同步管理数据，不是归档内容。
 
 ## 一次性配置
 

@@ -33,6 +33,42 @@ def directory_size(path):
     return sum(item.stat().st_size for item in Path(path).rglob("*") if item.is_file())
 
 
+def _fetch_shallow_snapshot(url, commit, mirror):
+    """Fetch only one commit, replacing an absent or incomplete mirror atomically."""
+    mirror = Path(mirror)
+    mirror.parent.mkdir(parents=True, exist_ok=True)
+    temporary = mirror.parent / (".mirror-shallow-" + uuid4().hex + ".git")
+    backup = mirror.parent / (".mirror-previous-" + uuid4().hex + ".git")
+    moved_old = False
+    try:
+        git("init", "--bare", temporary)
+        git("--git-dir", temporary, "remote", "add", "origin", url + ".git")
+        git("--git-dir", temporary, "fetch", "--depth=1", "--no-tags", "origin",
+            f"+{commit}:refs/heads/archive/latest")
+        git("--git-dir", temporary, "cat-file", "-e", commit + "^{commit}")
+        if not (temporary / "shallow").is_file():
+            raise ValueError("固定 commit 获取结果不是浅快照")
+        git("--git-dir", temporary, "fsck", "--connectivity-only", commit)
+        if mirror.exists():
+            os.replace(mirror, backup)
+            moved_old = True
+        try:
+            os.replace(temporary, mirror)
+        except Exception:
+            if moved_old and backup.exists() and not mirror.exists():
+                os.replace(backup, mirror)
+                moved_old = False
+            raise
+        if backup.exists():
+            _remove_tree(backup)
+    except Exception:
+        if temporary.exists():
+            _remove_tree(temporary)
+        if moved_old and backup.exists() and not mirror.exists():
+            os.replace(backup, mirror)
+        raise
+
+
 def _remove_tree(path):
     def retry(function, target, error):
         os.chmod(target, stat.S_IREAD | stat.S_IWRITE | stat.S_IEXEC)
@@ -154,13 +190,18 @@ def compact_mirror(root, base, commit, threshold_bytes=HISTORY_LIMIT_BYTES):
                 data["history_archived"] = False
                 data["local_content_retained"] = True
                 data["retained_commits"] = [commit]
-                data["history_removed_at"] = data.get("history_removed_at", timestamp)
-                data["mirror_size_before_history_removal_bytes"] = data.get("mirror_size_before_history_removal_bytes", size_before)
+                if data.get("history_downloaded") is not False:
+                    data["history_removed_at"] = data.get("history_removed_at", timestamp)
+                    if not already_single:
+                        data["mirror_size_before_history_removal_bytes"] = data.get(
+                            "mirror_size_before_history_removal_bytes", size_before)
                 data["lfs_objects_retained"] = len(lfs)
                 warnings = [warning for warning in data.get("warnings", []) if "100 MiB" not in warning and "100 MB" not in warning]
-                data["warnings"] = list(dict.fromkeys(warnings + [
-                    "镜像大于 100 MB（100,000,000 字节）时，本地只保留此固定 commit；Git 历史不保留。"
-                ]))
+                if data.get("history_downloaded") is False:
+                    history_note = "新环境恢复时按 depth=1 直接获取固定 commit；Git 历史未下载。"
+                else:
+                    history_note = "镜像大于 100 MB（100,000,000 字节）时，本地只保留此固定 commit；Git 历史不保留。"
+                data["warnings"] = list(dict.fromkeys(warnings + [history_note]))
             else:
                 data["archive_mode"] = "git-shallow-snapshot-superseded"
                 data["history_archived"] = False
@@ -293,7 +334,7 @@ def download(url, limit=100 * 1024 * 1024):
     return data
 
 
-def archive_repository(root, url, commit=None, ancestors=()):
+def archive_repository(root, url, commit=None, ancestors=(), prefer_shallow=False):
     url = repository(url)
     if len(ancestors) >= 8 or url in ancestors:
         raise ValueError("子模块递归过深或存在循环：" + url)
@@ -309,8 +350,19 @@ def archive_repository(root, url, commit=None, ancestors=()):
     if not re.fullmatch(r"[0-9a-f]{40,64}", commit):
         raise ValueError("commit 格式无效")
     if not mirror.exists():
-        mirror.parent.mkdir(parents=True, exist_ok=True)
-        git("clone", "--mirror", "--", url + ".git", mirror)
+        if prefer_shallow:
+            _fetch_shallow_snapshot(url, commit, mirror)
+        else:
+            mirror.parent.mkdir(parents=True, exist_ok=True)
+            git("clone", "--mirror", "--", url + ".git", mirror)
+    elif prefer_shallow:
+        try:
+            git("--git-dir", mirror, "cat-file", "-e", commit + "^{commit}")
+            git("--git-dir", mirror, "fsck", "--connectivity-only", commit)
+        except ValueError:
+            # A previous interrupted/full download is discarded only after the
+            # exact shallow snapshot has been fetched and verified successfully.
+            _fetch_shallow_snapshot(url, commit, mirror)
     elif (mirror / "shallow").exists():
         # Do not silently fetch complete branch history back into a snapshot.
         try:
@@ -325,6 +377,9 @@ def archive_repository(root, url, commit=None, ancestors=()):
     manifest = version / "manifest.json"
     if manifest.exists() and json_read(manifest).get("complete"):
         existing = json_read(manifest)
+        if prefer_shallow and (mirror / "shallow").is_file():
+            existing["history_downloaded"] = False
+            json_write(manifest, existing)
         if existing.get("kind") == "github" and ((mirror / "shallow").exists() or directory_size(mirror) > HISTORY_LIMIT_BYTES):
             compact_mirror(root, base, commit)
             return json_read(manifest)
@@ -359,7 +414,7 @@ def archive_repository(root, url, commit=None, ancestors=()):
                     target = mappings[path]
                     if target.startswith("."):
                         target = urljoin(url + "/", target)
-                    child = archive_repository(root, target, oid, ancestors + (url,))
+                    child = archive_repository(root, target, oid, ancestors + (url,), prefer_shallow=prefer_shallow)
                     submodules.append({"path": path, "commit": oid, "manifest": child["manifest"]})
                     if not child["complete"]:
                         warnings.append("子模块归档不完整：" + path)
@@ -387,6 +442,8 @@ def archive_repository(root, url, commit=None, ancestors=()):
             "mirror": mirror.relative_to(root).as_posix(), "readmes": extracted,
             "complete": not warnings, "warnings": warnings, "submodules": submodules,
             "manifest": manifest.relative_to(root).as_posix()}
+    if prefer_shallow:
+        data["history_downloaded"] = not (mirror / "shallow").is_file()
     json_write(manifest, data)
     if data["complete"] and ((mirror / "shallow").exists() or directory_size(mirror) > HISTORY_LIMIT_BYTES):
         compact_mirror(root, base, commit)

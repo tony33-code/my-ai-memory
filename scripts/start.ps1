@@ -1,9 +1,10 @@
-param([switch]$Open)
+﻿param([switch]$Open)
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $PSScriptRoot
 Set-Location -LiteralPath $projectRoot
 $composeFile = Join-Path $projectRoot 'deploy/lightrag/compose.yaml'
 $configFile = Join-Path $projectRoot 'deploy/lightrag/.env'
+$python = Join-Path $projectRoot '.venv/Scripts/python.exe'
 
 function Run-Docker {
     param([string[]]$Arguments)
@@ -19,6 +20,25 @@ function Test-DockerReady {
 }
 
 try {
+    $setupScript = Join-Path $PSScriptRoot 'setup.ps1'
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $setupScript
+    if ($LASTEXITCODE -ne 0) { throw 'Python environment setup failed.' }
+
+    if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
+        throw 'Git for Windows is required to restore archived repositories. Install it, then run start.cmd again.'
+    }
+    $ErrorActionPreference = 'Continue'
+    & git lfs version 2>$null | Out-Null
+    $lfsAvailable = $LASTEXITCODE -eq 0
+    $ErrorActionPreference = 'Stop'
+    if (-not $lfsAvailable) {
+        throw 'Git LFS is required for complete repository archives. Install Git LFS, then run start.cmd again.'
+    }
+    & $python (Join-Path $projectRoot 'scripts/memory.py') restore-archives
+    if ($LASTEXITCODE -ne 0) {
+        throw 'Archive restoration is incomplete. Review the missing paths above, restore non-Git sources from backup, then run start.cmd again.'
+    }
+
     if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
         throw 'Docker Desktop is required. Install it, then run start.cmd again.'
     }
@@ -70,10 +90,19 @@ try {
         Start-Sleep -Seconds 2
     }
     if (-not $ready) { throw 'LightRAG did not become ready. Check docker compose logs lightrag.' }
-    $python = Join-Path $projectRoot '.venv/Scripts/python.exe'
-    if (-not (Test-Path -LiteralPath $python)) { throw 'Python environment is missing. Run the project setup first.' }
     & $python (Join-Path $projectRoot 'scripts/memory.py') graph
     if ($LASTEXITCODE -ne 0) { throw 'Could not refresh the knowledge viewer. Check card metadata and graph evidence.' }
+    $viewerScript = Join-Path $projectRoot 'scripts/viewer_server.py'
+    if (-not (Test-Path -LiteralPath $viewerScript -PathType Leaf)) {
+        throw 'Knowledge viewer source is missing: scripts/viewer_server.py.'
+    }
+    $signature = New-Object byte[] 16
+    $sourceStream = [IO.File]::OpenRead($viewerScript)
+    try { $signatureLength = $sourceStream.Read($signature, 0, $signature.Length) }
+    finally { $sourceStream.Dispose() }
+    if ($signatureLength -eq 16 -and [Text.Encoding]::ASCII.GetString($signature) -eq '%TSD-Header-###%') {
+        throw 'scripts/viewer_server.py contains a TSD wrapper instead of readable Python source. This file is tracked by Git; restore its plaintext source from a trusted project revision. Python setup, LightRAG, and graph export are already ready; rerunning setup will not repair this file.'
+    }
     $viewerUrl = 'http://127.0.0.1:8762'
     $viewerReady = $false
     try {
