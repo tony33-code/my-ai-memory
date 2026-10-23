@@ -1,4 +1,5 @@
 """Explicitly reviewed Markdown is the only graph input."""
+import base64
 import json
 import os
 import re
@@ -70,6 +71,17 @@ def export_graph(root):
     folder = Path(root) / "storage/graph"
     json_write(folder / "graph.json", data)
     template = (Path(__file__).parent / "viewer.html").read_text(encoding="utf-8")
+    styles = (Path(__file__).parent / "viewer.css").read_text(encoding="utf-8")
+    brand_image = (Path(__file__).parent / "brand-mark.png").read_bytes()
+    image_uri = "data:image/png;base64," + base64.b64encode(brand_image).decode("ascii")
+    brand_mark = f'<img src="{image_uri}" alt="" width="56" height="56">'
+    # A square viewport keeps the original image proportional in browser tabs.
+    favicon_svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">'
+                   f'<image width="128" height="128" preserveAspectRatio="xMidYMid slice" href="{image_uri}"/>'
+                   '</svg>')
+    favicon = "data:image/svg+xml;base64," + base64.b64encode(favicon_svg.encode("utf-8")).decode("ascii")
+    template = template.replace("__VIEWER_STYLES__", styles)
+    template = template.replace("__BRAND_MARK__", brand_mark).replace("__FAVICON_DATA_URI__", favicon)
     write(folder / "index.html", template.replace("__GRAPH_DATA__", json.dumps(data, ensure_ascii=False, default=str).replace("<", "\\u003c")))
     return {"cards": len(documents), "nodes": len(nodes), "edges": len(edges), "viewer": str(folder / "index.html")}
 
