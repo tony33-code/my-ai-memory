@@ -36,7 +36,17 @@ function Get-ProjectUv {
         Invoke-WebRequest -Uri "$baseUrl/$archiveName" -OutFile $archivePath -UseBasicParsing
         Invoke-WebRequest -Uri "$baseUrl/$archiveName.sha256" -OutFile $checksumPath -UseBasicParsing
         $expectedHash = ((Get-Content -LiteralPath $checksumPath -Raw).Trim() -split '\s+')[0].ToLowerInvariant()
-        $actualHash = (Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash.ToLowerInvariant()
+        $sha256 = [Security.Cryptography.SHA256]::Create()
+        try {
+            $archiveStream = [IO.File]::OpenRead($archivePath)
+            try {
+                $actualHash = [BitConverter]::ToString($sha256.ComputeHash($archiveStream)).Replace('-', '').ToLowerInvariant()
+            } finally {
+                $archiveStream.Dispose()
+            }
+        } finally {
+            $sha256.Dispose()
+        }
         if ($actualHash -ne $expectedHash) { throw 'uv 下载包 SHA256 校验失败。' }
 
         if (Test-Path -LiteralPath $extractPath) {

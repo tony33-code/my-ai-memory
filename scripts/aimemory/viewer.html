@@ -319,8 +319,7 @@
     }
     function openLibraryCard(card){
       pushCurrentView();
-      selectedCard=card;document.querySelector('#graph-view').hidden=true;document.querySelector('#library-view').hidden=false;
-      document.querySelector('#graph-tab').classList.remove('active');document.querySelector('#library-tab').classList.add('active');
+      selectedCard=card;setTabView('library');
       document.querySelector('#category-filter').value='';document.querySelector('#subcategory-filter').value='';updateSubcategoryFilter(document.querySelector('#subcategory-filter'),null,'');document.querySelector('#source-filter').value='';document.querySelector('#read-filter').value='';document.querySelector('#search').value='';renderLibrary();renderDetail(card);
     }
     function renderGraphOverview(){

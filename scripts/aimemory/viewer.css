@@ -37,10 +37,6 @@ header h1 {
   line-height: 1.2;
   margin: 0 0 6px;
 }
-.subtitle {
-  color: var(--muted);
-  margin: 0 0 14px;
-}
 .toolbar {
   display: flex;
   align-items: center;
@@ -240,12 +236,6 @@ header h1 {
 .detail-points li + li {
   margin-top: 6px;
 }
-.meta-row {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-  margin: 10px 0;
-}
 .source-links {
   display: flex;
   flex-direction: column;
@@ -379,11 +369,6 @@ header h1 {
   font-size: 12px;
   pointer-events: none;
 }
-.graph-edge-label {
-  fill: var(--muted);
-  font-size: 10px;
-  pointer-events: none;
-}
 @media (max-width: 980px) {
   .library-layout {
     grid-template-columns: minmax(0, 1fr) minmax(300px, 0.85fr);
@@ -474,26 +459,6 @@ header h1 {
 .graph-control-label {
   color: var(--muted);
   font-size: 12px;
-}
-.graph-overview-intro {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 16px;
-  margin: 0 0 16px;
-  padding: 16px 18px;
-  border: 1px solid var(--line);
-  border-radius: 13px;
-  background: linear-gradient(120deg, var(--panel), var(--panel));
-}
-.graph-overview-intro h2 {
-  font-size: 18px;
-  margin: 0 0 4px;
-}
-.graph-overview-intro p {
-  color: var(--muted);
-  font-size: 13px;
-  margin: 0;
 }
 .graph-overview-metrics {
   display: flex;
@@ -767,9 +732,6 @@ header h1 {
   margin-top: 5px;
 }
 @media (max-width: 980px) {
-  .graph-overview-intro {
-    flex-direction: column;
-  }
   .graph-overview-metrics {
     justify-content: flex-start;
   }
@@ -786,9 +748,6 @@ header h1 {
   }
   .graph-control-label {
     width: 100%;
-  }
-  .graph-overview-intro {
-    padding: 14px;
   }
   .shared-link-card {
     grid-template-columns: 1fr;
@@ -2041,7 +2000,6 @@ button:disabled {
   background: var(--panel-hover);
   border-color: var(--accent);
 }
-.graph-overview-intro,
 .shared-section {
   background: var(--panel);
   border-color: var(--line);
@@ -2089,9 +2047,6 @@ button:disabled {
 }
 .graph-label {
   fill: var(--text);
-}
-.graph-edge-label {
-  fill: var(--muted);
 }
 .graph-node.selected circle {
   fill: var(--accent) !important;

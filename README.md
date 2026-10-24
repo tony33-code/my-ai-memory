@@ -9,6 +9,8 @@
 多台设备同步 `storage/posts/` 和 `storage/web/` 时，可通过 Tailscale 连接 Syncthing 做双向增量同步，并用仓库里的 SHA-256 清单验收；实际归档文件不会上传 GitHub。配置流程见 [多设备存储同步](docs/tailscale-storage-sync.md)。
 首次启动会自动准备 Python 3.12 虚拟环境和锁定依赖，并按知识卡片记录的固定 commit，以 `depth=1` 直接下载缺失的 GitHub 代码快照，避免先拉完整 Git 历史。若机器没有 `uv`，启动脚本会下载官方 Windows 程序并校验 SHA256。Git for Windows（含 Git LFS）和 Docker Desktop 需预先安装。X 帖子和网页原始归档不属于 GitHub 仓库代码；缺失时必须从 `storage/` 备份恢复，启动会列出具体路径。
 
+Syncthing 独立运行；`start.cmd` 复用现有校验脚本，按 `storage-sync-index.json` 验证本机原文文件，副本完整时可离线使用。之后恢复 GitHub 固定 commit（兼容旧 `github-snapshot` 清单并保留旧证据）、导出图谱、确认当前卡片对应的 LightRAG 索引达到 `processed` 后开放阅览页。完整启动日志保存在 `storage/startup-logs/`。启动不会自动提交或推送 Git，也不会用新的清单掩盖缺失或哈希变化。
+
 Codex 负责所有理解、提取关系和回答；本地仅运行免费的 BGE-M3 嵌入，不需要另外配置付费生成 API。
 
 ## 安装依赖

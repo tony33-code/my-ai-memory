@@ -3,14 +3,14 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
+from contextlib import nullcontext
 import re
 import sys
 import subprocess
 from pathlib import Path, PurePosixPath
 
 from aimemory.archive import archive_post, archive_repository, archive_web, compact_repositories, git
-from aimemory.common import CATEGORIES, digest, document, inbox_items, inside, job_path, json_read, json_write, markdown, now, relative, repository, source_url, write
+from aimemory.common import CATEGORIES, digest, document, inbox_items, inside, job_path, json_read, json_write, markdown, now, relative, repository, mutation, write
 from aimemory.graph import api, cards, export_graph, sync, index_status, retrieve
 from aimemory.xreader import read_x
 
@@ -243,60 +243,57 @@ def main():
     sub.add_parser("health", help="检查 LightRAG 服务连接")
     p = sub.add_parser("sync", help="默认只预览 LightRAG 提交计划")
     p.add_argument("--apply", action="store_true")
+    p.add_argument("--wait", action="store_true", help="等待提交版本成为 processed 活动索引")
+    p.add_argument("--timeout", type=int, default=900, help="索引等待上限（秒）")
     p = sub.add_parser("query", help="只检索文档和图关系；最终答案由 Codex 生成")
     p.add_argument("question")
     p.add_argument("--high-keyword", action="append", default=[])
     p.add_argument("--low-keyword", action="append", default=[])
     args = parser.parse_args()
+    if args.command == 'sync' and args.wait and not args.apply:
+        parser.error('--wait requires --apply')
+    if args.command == 'sync' and args.timeout <= 0:
+        parser.error('--timeout must be positive')
     root = args.root.resolve()
     mutating = args.command in ("decide", "archive", "archive-repo", "restore-archives", "compact-repos", "finish", "graph") or (args.command == "sync" and args.apply)
-    lock = root / "storage/.memory.lock"
-    acquired = False
     try:
-        if mutating:
-            lock.parent.mkdir(parents=True, exist_ok=True)
-            with lock.open("x", encoding="utf-8") as stream:
-                stream.write(str(os.getpid()))
-            acquired = True
-        if args.command == "inbox":
-            result = inbox_items(root)
-        elif args.command == "read-x":
-            result = read_x(args.url, args.cookies)
-            if args.output:
-                json_write(inside(root, args.output), result)
-        elif args.command == "decide":
-            result = decision(root, args)
-        elif args.command == "archive":
-            result = archive(root, args)
-        elif args.command == "archive-repo":
-            result = archive_repository(root, args.url)
-        elif args.command == "restore-archives":
-            result = restore_archives(root, args.dry_run,
-                                      progress=lambda item: print(json.dumps(item, ensure_ascii=False), flush=True))
-        elif args.command == "compact-repos":
-            result = compact_repositories(root, args.threshold_mb, args.remove_stale_snapshot_mirrors,
+        with (mutation(root) if mutating else nullcontext()):
+            if args.command == "inbox":
+                result = inbox_items(root)
+            elif args.command == "read-x":
+                result = read_x(args.url, args.cookies)
+                if args.output:
+                    json_write(inside(root, args.output), result)
+            elif args.command == "decide":
+                result = decision(root, args)
+            elif args.command == "archive":
+                result = archive(root, args)
+            elif args.command == "archive-repo":
+                result = archive_repository(root, args.url)
+            elif args.command == "restore-archives":
+                result = restore_archives(root, args.dry_run,
                                           progress=lambda item: print(json.dumps(item, ensure_ascii=False), flush=True))
-        elif args.command == "finish":
-            result = finish(root, args)
-        elif args.command == "graph":
-            result = export_graph(root)
-        elif args.command == "sync":
-            result = sync(root, args.apply)
-        elif args.command == "status":
-            result = index_status(root)
-        elif args.command == "health":
-            result = api("/health")
-        elif args.command == "query":
-            result = retrieve(args.question, args.high_keyword, args.low_keyword)
-        print(json.dumps(result, ensure_ascii=False, indent=2, default=str))
-        if args.command == "restore-archives" and not args.dry_run and not result["ready"]:
-            return 2
+            elif args.command == "compact-repos":
+                result = compact_repositories(root, args.threshold_mb, args.remove_stale_snapshot_mirrors,
+                                              progress=lambda item: print(json.dumps(item, ensure_ascii=False), flush=True))
+            elif args.command == "finish":
+                result = finish(root, args)
+            elif args.command == "graph":
+                result = export_graph(root)
+            elif args.command == "sync":
+                result = sync(root, args.apply, wait=args.wait, timeout=args.timeout)
+            elif args.command == "status":
+                result = index_status(root)
+            elif args.command == "health":
+                result = api("/health")
+            elif args.command == "query":
+                result = retrieve(args.question, args.high_keyword, args.low_keyword)
+            print(json.dumps(result, ensure_ascii=False, indent=2, default=str))
+            if args.command == "restore-archives" and not args.dry_run and not result["ready"]:
+                return 2
     except Exception as error:
         print(f"错误：{error}", file=sys.stderr)
         return 1
-    finally:
-        if acquired:
-            lock.unlink(missing_ok=True)
     return 0
 
 

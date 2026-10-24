@@ -2,13 +2,11 @@
 
 from __future__ import annotations
 
-import os
 import re
-import tempfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path, PurePosixPath
 
-from .common import digest
+from .common import digest, write
 from .graph import cards
 
 
@@ -30,22 +28,6 @@ def _safe_card_path(root: Path, relative_path: str) -> Path:
     if path.is_symlink() or not path.is_file():
         raise ValueError("reference cleanup card is missing or unsafe: " + relative_path)
     return path
-
-
-def _atomic_write(path: Path, data: bytes) -> None:
-    fd, temporary = tempfile.mkstemp(prefix="." + path.name + ".", suffix=".tmp", dir=path.parent)
-    try:
-        with os.fdopen(fd, "wb") as stream:
-            stream.write(data)
-            stream.flush()
-            os.fsync(stream.fileno())
-        os.replace(temporary, path)
-    except Exception:
-        try:
-            os.unlink(temporary)
-        except OSError:
-            pass
-        raise
 
 
 def _reference_lines(root: Path, deleted_card_path: str) -> list[tuple[str, int, str, bool]]:
@@ -98,7 +80,7 @@ def prune_card_references(root: Path, deleted_card_path: str) -> list[dict]:
         for path, before, after, record in writes:
             if digest(path.read_bytes()) != record["before_sha256"]:
                 raise RuntimeError("related card changed during reference cleanup: " + record["path"])
-            _atomic_write(path, after)
+            write(path, after)
             applied.append((path, before, after, record))
             changes.append(record)
         remaining = _reference_lines(root, deleted_card_path)
@@ -108,7 +90,7 @@ def prune_card_references(root: Path, deleted_card_path: str) -> list[dict]:
     except Exception:
         for path, before, after, record in reversed(applied):
             if path.is_file() and digest(path.read_bytes()) == record["after_sha256"]:
-                _atomic_write(path, before)
+                write(path, before)
         raise
     return changes
 
@@ -147,12 +129,12 @@ def restore_card_references(root: Path, changes: list[dict] | None) -> None:
         for path, current, restored, record in writes:
             if digest(path.read_bytes()) != record["after_sha256"]:
                 raise RuntimeError("related card changed during reference restore: " + record["path"])
-            _atomic_write(path, restored)
+            write(path, restored)
             applied.append((path, current, restored, record))
     except Exception:
         for path, current, restored, record in reversed(applied):
             if path.is_file() and digest(path.read_bytes()) == record["before_sha256"]:
-                _atomic_write(path, current)
+                write(path, current)
         raise
 
 

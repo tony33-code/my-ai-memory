@@ -5,6 +5,8 @@ import json
 import os
 import re
 import tempfile
+import time
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -29,7 +31,18 @@ def write(path: Path, value):
     try:
         with os.fdopen(fd, "wb") as stream:
             stream.write(data)
-        os.replace(temporary, path)
+            stream.flush()
+            os.fsync(stream.fileno())
+        for attempt in range(8):
+            try:
+                os.replace(temporary, path)
+                break
+            except PermissionError:
+                # Windows readers and scanners can briefly deny replacement.
+                # Keep the old file intact and retry the same atomic operation.
+                if os.name != 'nt' or attempt == 7:
+                    raise
+                time.sleep(0.1 * (attempt + 1))
     finally:
         if os.path.exists(temporary):
             os.unlink(temporary)
@@ -41,6 +54,18 @@ def json_write(path, value):
 
 def json_read(path):
     return json.loads(Path(path).read_text(encoding="utf-8"))
+
+
+@contextmanager
+def mutation(root):
+    lock = Path(root) / "storage/.memory.lock"
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    with lock.open("x", encoding="utf-8") as stream:
+        stream.write(str(os.getpid()))
+    try:
+        yield
+    finally:
+        lock.unlink(missing_ok=True)
 
 
 def inside(root, path):

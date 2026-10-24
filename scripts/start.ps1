@@ -1,7 +1,20 @@
-﻿param([switch]$Open)
+﻿param([switch]$Open, [switch]$Log)
 $ErrorActionPreference = 'Stop'
+$env:PYTHONUTF8 = '1'
+[Console]::OutputEncoding = New-Object Text.UTF8Encoding $false
 $projectRoot = Split-Path -Parent $PSScriptRoot
 Set-Location -LiteralPath $projectRoot
+if ($Log) {
+    $logDirectory = Join-Path $projectRoot 'storage/startup-logs'
+    New-Item -ItemType Directory -Path $logDirectory -Force | Out-Null
+    $logPath = Join-Path $logDirectory ("start-{0}-{1}.log" -f (Get-Date -Format 'yyyyMMdd-HHmmss'), $PID)
+    Write-Host "Startup log: $logPath"
+    $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $PSCommandPath)
+    if ($Open) { $arguments += '-Open' }
+    $ErrorActionPreference = 'Continue'
+    & powershell.exe @arguments 2>&1 | ForEach-Object { $_.ToString() } | Tee-Object -FilePath $logPath
+    exit $LASTEXITCODE
+}
 $composeFile = Join-Path $projectRoot 'deploy/lightrag/compose.yaml'
 $configFile = Join-Path $projectRoot 'deploy/lightrag/.env'
 $python = Join-Path $projectRoot '.venv/Scripts/python.exe'
@@ -23,6 +36,9 @@ try {
     $setupScript = Join-Path $PSScriptRoot 'setup.ps1'
     & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $setupScript
     if ($LASTEXITCODE -ne 0) { throw 'Python environment setup failed.' }
+
+    & $python (Join-Path $projectRoot 'scripts/storage_sync_index.py') verify
+    if ($LASTEXITCODE -ne 0) { throw 'Original archive synchronization is incomplete. See the paths above and docs/tailscale-storage-sync.md.' }
 
     if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
         throw 'Git for Windows is required to restore archived repositories. Install it, then run start.cmd again.'
@@ -92,6 +108,9 @@ try {
     if (-not $ready) { throw 'LightRAG did not become ready. Check docker compose logs lightrag.' }
     & $python (Join-Path $projectRoot 'scripts/memory.py') graph
     if ($LASTEXITCODE -ne 0) { throw 'Could not refresh the knowledge viewer. Check card metadata and graph evidence.' }
+    Write-Host 'Checking the local LightRAG index against processed knowledge cards...'
+    & $python (Join-Path $projectRoot 'scripts/memory.py') sync --apply --wait
+    if ($LASTEXITCODE -ne 0) { throw 'LightRAG index is not ready for the current cards. See memory.py status.' }
     $viewerScript = Join-Path $projectRoot 'scripts/viewer_server.py'
     if (-not (Test-Path -LiteralPath $viewerScript -PathType Leaf)) {
         throw 'Knowledge viewer source is missing: scripts/viewer_server.py.'
@@ -119,9 +138,15 @@ try {
                 }
             } catch { }
         }
-        $stdout = Join-Path $projectRoot 'storage/viewer-server.stdout.log'
-        $stderr = Join-Path $projectRoot 'storage/viewer-server.stderr.log'
-        Start-Process -FilePath $python -ArgumentList @('scripts/viewer_server.py') -WorkingDirectory $projectRoot -WindowStyle Hidden -RedirectStandardOutput $stdout -RedirectStandardError $stderr | Out-Null
+        # Do not let the background viewer inherit the startup log pipe.
+        $launchViewer = @'
+import subprocess, sys
+with open('storage/viewer-server.stdout.log', 'ab') as out, open('storage/viewer-server.stderr.log', 'ab') as err:
+    subprocess.Popen([sys.executable, 'scripts/viewer_server.py'], stdin=subprocess.DEVNULL,
+                     stdout=out, stderr=err, creationflags=subprocess.CREATE_NO_WINDOW, close_fds=True)
+'@
+        & $python -c $launchViewer
+        if ($LASTEXITCODE -ne 0) { throw 'Could not start the knowledge viewer process.' }
         for ($attempt = 0; $attempt -lt 20; $attempt++) {
             Start-Sleep -Milliseconds 500
             try {

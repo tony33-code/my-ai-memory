@@ -86,18 +86,8 @@ def _sha256_file(path):
 
 def _lfs_objects(mirror, commit, destination):
     """Copy and verify only LFS payloads referenced by this commit."""
-    listing = subprocess.run(
-        ["git", "--git-dir", str(mirror), "lfs", "ls-files", "--long", commit],
-        capture_output=True, stdin=subprocess.DEVNULL, timeout=600,
-        env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
-    if listing.returncode != 0:
-        raise ValueError("无法列出最新 commit 的 Git LFS 对象：" + listing.stderr.decode("utf-8", "replace")[-1000:])
     copied = []
-    for row in listing.stdout.decode("utf-8", "replace").splitlines():
-        match = re.match(r"^([0-9a-f]{64})\s", row)
-        if not match:
-            continue
-        object_id = match.group(1)
+    for object_id in _lfs_ids(mirror, commit):
         source = Path(mirror) / "lfs" / "objects" / object_id[:2] / object_id[2:4] / object_id
         if not source.is_file():
             raise ValueError("缺少最新 commit 引用的 Git LFS 对象：" + object_id)
@@ -375,8 +365,14 @@ def archive_repository(root, url, commit=None, ancestors=(), prefer_shallow=Fals
         git("--git-dir", mirror, "fetch", "origin", "+refs/heads/*:refs/heads/*")
     version = base / "versions" / commit
     manifest = version / "manifest.json"
-    if manifest.exists() and json_read(manifest).get("complete"):
-        existing = json_read(manifest)
+    existing = json_read(manifest) if manifest.exists() else {}
+    legacy_path = version / "manifest.github-snapshot.json"
+    if existing.get("kind") == "github-snapshot":
+        # Preserve the original codeload evidence while rebuilding a verified
+        # Git/LFS/submodule archive at exactly the same commit.
+        if not legacy_path.exists():
+            write(legacy_path, manifest.read_bytes())
+    if existing.get("kind") == "github" and existing.get("complete"):
         if prefer_shallow and (mirror / "shallow").is_file():
             existing["history_downloaded"] = False
             json_write(manifest, existing)
@@ -442,6 +438,8 @@ def archive_repository(root, url, commit=None, ancestors=(), prefer_shallow=Fals
             "mirror": mirror.relative_to(root).as_posix(), "readmes": extracted,
             "complete": not warnings, "warnings": warnings, "submodules": submodules,
             "manifest": manifest.relative_to(root).as_posix()}
+    if legacy_path.exists():
+        data["legacy_manifest"] = legacy_path.relative_to(root).as_posix()
     if prefer_shallow:
         data["history_downloaded"] = not (mirror / "shallow").is_file()
     json_write(manifest, data)

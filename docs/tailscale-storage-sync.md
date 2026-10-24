@@ -11,6 +11,22 @@
 
 不共享整个 `storage/`：其中还包含本机 LightRAG 索引和运行状态。Syncthing 公共中继关闭后，Tailscale 本身仍可能使用 DERP；相关设置见 [Syncthing 连接文档](https://docs.syncthing.net/users/config.html#listen-addresses)、[防火墙文档](https://docs.syncthing.net/users/firewall.html)和 [Tailscale 连接类型](https://tailscale.com/docs/reference/connection-types)。
 
+## 启动与故障定位
+
+采用 Git + Tailscale/Syncthing + 本机重建索引的方案：Git 同步代码、正式卡片和 SHA-256 清单；Syncthing 只同步 `posts`、`web` 原始内容；GitHub 项目由各机按卡片固定 commit 恢复，含子模块和 LFS 校验；LightRAG、Ollama、虚拟环境、密钥、回收站和任务队列均留在各自机器，不直接文件同步。
+
+同一时间只在一台设备整理或删除资料。切换设备前完成 Git 提交/推送（由用户明确要求）、原文同步和清单验证；另一台拉取同一提交后再运行 `start.cmd`。这使卡片版本和原文版本一起验收，避免两个设备同时改写同一来源。不要用 Syncthing 同步主仓库的 `.git`、归档 `mirror.git` 或运行中的数据库。
+
+Syncthing 作为独立应用运行，建议使用其系统登录自启动方式；应用启动脚本不管理同步服务或设备互信。运行 `start.cmd` 前，先在 Syncthing 确认两个文件夹均为 **Up to Date**。启动会直接复用现有的校验命令：
+
+```powershell
+.\.venv\Scripts\python.exe scripts/storage_sync_index.py verify
+```
+
+如果缺文件、出现冲突副本、未登记文件或哈希不同，启动会列出并停止，不改写清单；先完成文件同步或按后文明确接受合法变更，再重试。本机全部文件通过时允许离线使用，这不表示两台设备均已验收。首次在新设备仍需安装 Tailscale、Syncthing 并完成设备互信和文件夹共享，设备私钥和 API Key 不通过 Git 复制。
+
+启动完整输出保存在 `storage/startup-logs/start-*.log`，Syncthing 自身的运行日志由其应用管理。旧 `github-snapshot` 归档恢复时，原清单另存 `manifest.github-snapshot.json`，原 ZIP/解压文件保留；新清单只有通过 Git、LFS 和子模块检查才标为完整。LightRAG 等待当前提交版本成为 `processed`，失败保留旧活动索引，不将“接收成功”当作启动验收完成。
+
 ## 首次建索引
 
 在包含完整归档的设备，从仓库根目录运行：

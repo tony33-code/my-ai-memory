@@ -14,6 +14,8 @@
 
 首次启动或克隆新环境时，运行 `start.cmd` 自动准备 Python 3.12 和锁定依赖；GitHub 归档按固定 commit 浅获取，Docker 镜像与嵌入模型按需下载。Windows 需预先安装 Git for Windows（含 Git LFS）和 Docker Desktop。也可单独运行安装脚本：
 
+多机启动还会校验本机原文 SHA-256 清单，恢复旧格式项目归档，并等待本机当前正式卡片对应的 LightRAG 索引完成。完整输出保存在 `storage/startup-logs/`，排错和多机边界见 [同步说明](tailscale-storage-sync.md)。
+
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/setup.ps1
 .\.venv\Scripts\python.exe scripts/memory.py --help

@@ -20,9 +20,9 @@ from urllib.parse import parse_qs, quote, unquote, urlsplit
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from aimemory.common import CATEGORIES, digest, document, inside, json_write, relative
+from aimemory.common import CATEGORIES, digest, document, inside, json_write, now, relative
 from aimemory.deletion_cleanup import prune_card_references, restore_card_references, stale_page_snapshots
-from aimemory.graph import cards, curated_documents, export_graph, index_status, sync
+from aimemory.graph import cards, curated_documents, export_graph, index_status, sync, wait_for_index
 
 HOST = "127.0.0.1"
 PORT = 8762
@@ -36,10 +36,6 @@ QUEUE_CONDITION = threading.Condition()
 PENDING_JOBS = deque()
 QUEUE_WORKER = None
 ACTIVE_QUEUE_JOB = None
-
-
-def now():
-    return datetime.now(timezone.utc).isoformat()
 
 
 def title_from(text: str, path: Path) -> str:
@@ -602,31 +598,6 @@ def active_documents(manifest: dict) -> dict[str, str]:
     return {entry.get("path"): entry.get("sha256") for entry in manifest.get("documents", [])}
 
 
-def wait_for_index(revision: str, expected: dict[str, str], timeout: float = 1800, action: str = "删除") -> dict:
-    deadline = time.monotonic() + timeout
-    consecutive_errors = 0
-    while time.monotonic() < deadline:
-        try:
-            status = index_status(ROOT)
-            consecutive_errors = 0
-        except Exception:
-            consecutive_errors += 1
-            if consecutive_errors >= 30:
-                raise RuntimeError("LightRAG 状态连续不可用，" + action + "已回滚")
-            time.sleep(2)
-            continue
-        active = status.get("active") or {}
-        job = status.get("job") or {}
-        if active.get("revision") == revision and active.get("status") == "processed":
-            if active_documents(active) == expected:
-                return status
-            raise RuntimeError("索引 revision 已更新，但卡片版本清单与本地语料不一致")
-        if job.get("revision") == revision and job.get("status") in ("failed", "interrupted"):
-            raise RuntimeError("LightRAG 新索引构建失败；上一份索引已保留，" + action + "已回滚")
-        time.sleep(2)
-    raise RuntimeError("等待 LightRAG 新索引超时；" + action + "已回滚，上一份索引保持有效")
-
-
 def reconcile_restored_index(timeout: float = 1800) -> dict:
     """Ensure a request with an ambiguous network result cannot leave a stale corpus active."""
     expected = expected_documents(ROOT)
@@ -656,7 +627,7 @@ def reconcile_restored_index(timeout: float = 1800) -> dict:
             continue
         revision = submission.get("revision") or (submission.get("active") or {}).get("revision")
         if revision:
-            return wait_for_index(revision, expected, max(1, deadline - time.monotonic()))
+            return wait_for_index(ROOT, revision, expected, max(1, deadline - time.monotonic()))
         time.sleep(2)
     raise RuntimeError("卡片已恢复，但完整索引重建超时；请重新提交完整语料")
 
@@ -683,7 +654,7 @@ def restore_items_for_manifest(manifest_path: Path, manifest: dict) -> list[dict
     parsed = PurePosixPath(card_rel)
     if len(parsed.parts) != 2 or parsed.parts[0] not in CATEGORIES or not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*\.md", parsed.parts[1]):
         raise ValueError("回收站卡片原路径无效")
-    card_source = safe_restore_path(card_rel)
+    safe_restore_path(card_rel)
     card_trash = safe_restore_path(manifest.get("trash_path", ""))
     expected_card_trash = operation_dir / parsed.as_posix()
     if card_trash != expected_card_trash.resolve():
@@ -781,7 +752,7 @@ def verify_restore_item(path: Path, item: dict) -> None:
 def run_restore(jobs: dict, job_id: str, manifest_path: Path, lock_stream) -> None:
     manifest = None
     items = []
-    moved = False
+    references_restored = False
     restore_started = False
     committed = False
     try:
@@ -817,13 +788,13 @@ def run_restore(jobs: dict, job_id: str, manifest_path: Path, lock_stream) -> No
                 continue
             item["source"].parent.mkdir(parents=True, exist_ok=True)
             os.replace(item["trashed"], item["source"])
-            moved = True
             set_job(jobs, job_id, status="restoring",
                     message="正在恢复卡片和来源：" + item["source_path"])
-        card_meta, card_body = document(items[0]["source"])
+        card_meta, _ = document(items[0]["source"])
         if card_meta.get("record_kind") != "knowledge_card" or card_meta.get("status") != "processed" or card_meta.get("graph_include") is not True:
             raise ValueError("恢复目标不是可入库的正式知识卡片")
         restore_card_references(ROOT, manifest.get("reference_cleanup", []))
+        references_restored = bool(manifest.get("reference_cleanup"))
         graph_result = export_graph(ROOT)
         expected = expected_documents(ROOT)
         set_job(jobs, job_id, status="indexing",
@@ -833,7 +804,7 @@ def run_restore(jobs: dict, job_id: str, manifest_path: Path, lock_stream) -> No
         revision = submission.get("revision") or (submission.get("active") or {}).get("revision")
         if not revision:
             raise RuntimeError("LightRAG 未返回新索引 revision")
-        status = wait_for_index(revision, expected, action="恢复")
+        wait_for_index(ROOT, revision, expected)
         if expected_documents(ROOT) != expected:
             raise RuntimeError("索引构建期间卡片内容发生变化")
         manifest.update({"status": "restored", "restored_at": now(),
@@ -856,18 +827,24 @@ def run_restore(jobs: dict, job_id: str, manifest_path: Path, lock_stream) -> No
         recovery_complete = not restore_started
         if restore_started and manifest is not None and items and not committed:
             rollback_errors = []
-            for item in reversed(items):
-                source = item["source"]
-                trashed = item["trashed"]
+            if references_restored:
                 try:
-                    if source.exists():
-                        if trashed.exists():
-                            raise RuntimeError("回收站和原位置同时存在内容：" + item["source_path"])
-                        verify_restore_item(source, item)
-                        trashed.parent.mkdir(parents=True, exist_ok=True)
-                        os.replace(source, trashed)
-                except Exception as rollback_error:
-                    rollback_errors.append(str(rollback_error))
+                    prune_card_references(ROOT, manifest["source_path"])
+                except Exception as reference_error:
+                    rollback_errors.append("关联行回滚失败：" + str(reference_error))
+            if not rollback_errors:
+                for item in reversed(items):
+                    source = item["source"]
+                    trashed = item["trashed"]
+                    try:
+                        if source.exists():
+                            if trashed.exists():
+                                raise RuntimeError("回收站和原位置同时存在内容：" + item["source_path"])
+                            verify_restore_item(source, item)
+                            trashed.parent.mkdir(parents=True, exist_ok=True)
+                            os.replace(source, trashed)
+                    except Exception as rollback_error:
+                        rollback_errors.append(str(rollback_error))
             try:
                 export_graph(ROOT)
             except Exception as graph_error:
@@ -993,15 +970,12 @@ def run_delete(jobs: dict, job_id: str, payload: dict, lock_stream) -> None:
         revision = submission.get("revision") or (submission.get("active") or {}).get("revision")
         if not revision:
             raise RuntimeError("LightRAG 未返回新索引 revision，删除已回滚")
-        status = wait_for_index(revision, expected)
+        status = wait_for_index(ROOT, revision, expected)
         if expected_documents(ROOT) != expected:
             raise RuntimeError("本地卡片在索引构建期间发生变化，删除已回滚并重新对账")
-        committed = True
         manifest.update({"status": "completed", "index_revision": revision, "completed_at": now()})
-        try:
-            json_write(manifest_path, manifest)
-        except OSError:
-            pass
+        json_write(manifest_path, manifest)
+        committed = True
         event.update({"status": "completed", "completed_at": now(), "impact": impact,
                       "trash_path": relative(ROOT, trashed), "source_items": manifest["source_items"],
                       "shared_sources_retained": skipped_items, "revision": revision})
@@ -1321,14 +1295,12 @@ class ViewerHandler(BaseHTTPRequestHandler):
                 _, _, request_title = validate_delete_request(payload)
                 operation = "delete"
                 manifest_paths = []
-                restore_path = None
             elif parsed.path == "/api/trash/restore":
                 operation = "restore"
-                restore_path = restore_manifest_path(payload.get("id", ""))
+                restore_manifest_path(payload.get("id", ""))
                 manifest_paths = []
             else:
                 operation = "purge"
-                restore_path = None
                 if payload.get("all") is True:
                     manifest_paths = None
                 else:

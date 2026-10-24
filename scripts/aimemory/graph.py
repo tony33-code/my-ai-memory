@@ -3,6 +3,7 @@ import base64
 import json
 import os
 import re
+import time
 from pathlib import Path
 from urllib.request import Request, urlopen
 
@@ -116,7 +117,7 @@ def curated_documents(root):
     return result
 
 
-def sync(root, apply=False):
+def sync(root, apply=False, wait=False, timeout=900):
     documents = curated_documents(root)
     if not apply:
         return {"status": "preview", "operation": "replace_curated_corpus_after_successful_build",
@@ -125,11 +126,45 @@ def sync(root, apply=False):
                 "generation_enabled": False}
     result = api("/memory/sync", {"documents": documents})
     json_write(Path(root) / "storage/lightrag/submission.json", result)
+    if wait:
+        revision = result.get("revision")
+        if not revision:
+            raise ValueError("LightRAG 未返回提交版本，不能确认索引完成")
+        expected = {doc["path"]: doc["sha256"] for doc in documents}
+        active = wait_for_index(root, revision, expected, timeout)["active"]
+        return {"revision": revision, "status": "processed",
+                "documents": len(active.get("documents", [])),
+                "entities": active.get("entities"), "relationships": active.get("relationships"),
+                "generation_enabled": False}
     return result
 
 
 def index_status(root):
     return api("/memory/status")
+
+
+def wait_for_index(root, revision, expected, timeout=1800):
+    deadline = time.monotonic() + timeout
+    consecutive_errors = 0
+    while time.monotonic() < deadline:
+        try:
+            status = index_status(root)
+            consecutive_errors = 0
+        except Exception as error:
+            consecutive_errors += 1
+            if consecutive_errors >= 30:
+                raise RuntimeError("LightRAG 状态连续不可用；请检查 memory.py status") from error
+            time.sleep(2)
+            continue
+        active, job = status.get("active") or {}, status.get("job") or {}
+        if active.get("revision") == revision and active.get("status") == "processed":
+            if {doc["path"]: doc["sha256"] for doc in active.get("documents", [])} != expected:
+                raise RuntimeError("索引 revision 已更新，但卡片版本清单与本地语料不一致")
+            return status
+        if job.get("revision") == revision and job.get("status") in ("failed", "interrupted"):
+            raise ValueError("LightRAG 新索引构建失败，上一份索引已保留：" + str(job.get("error", job["status"])))
+        time.sleep(2)
+    raise RuntimeError("等待 LightRAG 新索引超时；请检查 memory.py status，后台任务可能仍在运行")
 
 
 def retrieve(query, hl_keywords=None, ll_keywords=None, top_k=10):
