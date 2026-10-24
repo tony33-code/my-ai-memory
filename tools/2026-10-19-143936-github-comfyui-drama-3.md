@@ -1,6 +1,6 @@
 ---
 type: github
-status: inbox
+status: processed
 created: 2026-10-19
 ---
 

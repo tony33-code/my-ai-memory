@@ -167,7 +167,7 @@ def job_path(root, item):
     if item.parent != (Path(root) / "inbox").resolve():
         raise ValueError("待处理记录必须位于 inbox/ 根层")
     meta, body = document(item)
-    if meta.get("status") != "inbox":
-        raise ValueError("仅处理 status: inbox 的记录")
+    if meta.get("status") not in ("inbox", "analyzing"):
+        raise ValueError("仅处理 status: inbox 或 analyzing 的记录")
     url = source_url(body)
     return Path(root) / "storage" / "jobs" / identity(url), item, meta, url
