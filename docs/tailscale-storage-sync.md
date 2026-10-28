@@ -15,9 +15,18 @@
 
 采用 Git + Tailscale/Syncthing + 本机重建索引的方案：Git 同步代码、正式卡片和 SHA-256 清单；Syncthing 只同步 `posts`、`web` 原始内容；GitHub 项目由各机按卡片固定 commit 恢复，含子模块和 LFS 校验；LightRAG、Ollama、虚拟环境、密钥、回收站和任务队列均留在各自机器，不直接文件同步。
 
-同一时间只在一台设备整理或删除资料。切换设备前完成 Git 提交/推送（由用户明确要求）、原文同步和清单验证；另一台拉取同一提交后再运行 `start.cmd`。这使卡片版本和原文版本一起验收，避免两个设备同时改写同一来源。不要用 Syncthing 同步主仓库的 `.git`、归档 `mirror.git` 或运行中的数据库。
+同一时间只在一台设备整理或删除资料。切换设备前完成 Git 提交/推送（由用户明确要求）、原文同步和清单验证；另一台设备拉取同一提交后再启动。不要用 Syncthing 同步主仓库的 `.git`、归档 `mirror.git` 或运行中的数据库。
 
-Syncthing 作为独立应用运行，建议使用其系统登录自启动方式；应用启动脚本不管理同步服务或设备互信。运行 `start.cmd` 前，先在 Syncthing 确认两个文件夹均为 **Up to Date**。启动会直接复用现有的校验命令：
+### 新会话与启动顺序
+
+在本仓库开启新 Codex 任务时，先从 GitHub 检查并拉取，再核对存储文件和待恢复项目归档：
+
+1. 运行 `git fetch origin`，检查当前分支、工作区和 `HEAD...@{u}`。仅当工作区干净且远端只领先时运行 `git pull --ff-only`；未提交改动或分支分叉时停止拉取并报告，不能重置或覆盖本地工作，也不擅自推送。
+2. 运行 `scripts/storage_sync_index.py verify`，检查路径仅限 `storage/posts/`、`storage/web/`。若发现差异，再检查 Syncthing 对端和两个文件夹状态；确有待同步内容且 Syncthing 未运行或文件夹暂停时，启动 Syncthing 并恢复这两个文件夹。等待双方显示 **Up to Date** 后，两端各自再次运行 `verify`。同路径哈希不同时先备份并人工比较，不能自动覆盖或接受新哈希；没有待同步差异时不必启动 Syncthing。
+3. 运行 `scripts/memory.py restore-archives --dry-run`。有可确定的 GitHub 仓库和固定 commit 且没有阻塞项时，再运行 `restore-archives`，确认 `ready: true`。GitHub 项目源码由 Git 按固定 commit 恢复，不通过 Syncthing 同步。
+4. 上述检查通过且需要启动本机服务时，再运行 `start.cmd`。
+
+Syncthing 独立运行，建议使用系统登录自启动；首次配置的设备互信仍需人工完成。`start.cmd`/`scripts/start.ps1` 不会执行 GitHub 拉取，也不会启动或控制 Syncthing。它会检查本机存储清单、恢复 GitHub 项目归档并启动本机服务，所以启动前应先完成上面的检查。启动会复用现有的本地清单校验命令：
 
 ```powershell
 .\.venv\Scripts\python.exe scripts/storage_sync_index.py verify

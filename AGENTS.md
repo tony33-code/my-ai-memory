@@ -10,6 +10,14 @@
 - iOS 快捷指令目前只有配置文档；未在设备上安装或验收时，不得描述为已完成。
 - 用户未明确要求时，不提交、推送或通过外部 API 写入资料。
 
+## 新会话与启动前检查
+
+- 每次在本仓库开启新的 Codex 任务时，先从 GitHub 检查并拉取仓库更新，再检查存储同步与待恢复的 GitHub 项目归档；在这几项检查前不要开始改文件。
+- 先运行 `git fetch origin` 并检查分支、工作区和 `HEAD...@{u}`。只有工作区干净、分支跟踪远端且远端仅领先时，才运行 `git pull --ff-only`。若有未提交改动、分支分叉或没有上游分支，保留现场并报告，不重置、不暂存、不覆盖，也不擅自推送。
+- 拉取后只检查 Syncthing 同步范围 `storage/posts/` 和 `storage/web/`：运行 `scripts/storage_sync_index.py verify`，并检查 Syncthing 这两个文件夹及对端状态。确有待同步文件且 Syncthing 未运行或文件夹暂停时，启动 Syncthing 并恢复这两个文件夹；等待两端显示 **Up to Date** 后再次运行 `verify`。若同一路径哈希不同，先备份并人工比较，不自动覆盖或接受新哈希。无待同步差异时不要为了启动应用而启动 Syncthing。
+- Git 拉取后运行 `scripts/memory.py restore-archives --dry-run`。有明确仓库与固定 commit 的待恢复项且没有阻塞时，运行 `restore-archives` 并确认 `ready: true`；阻塞项原样报告，不猜测仓库。GitHub 代码镜像不属于 Syncthing 同步范围。
+- 上述检查通过后，用户需要本机服务时再运行 `start.cmd`。它负责校验本地存储清单、恢复归档和启动 LightRAG/阅览器，但本身不会拉取 GitHub，也不会启动或控制 Syncthing。
+
 ## 内容归档与 LightRAG
 
 - Inbox 采集脚本和 iOS 分享流程保持简单；正文抓取只在用户要求整理后执行。使用当前项目目录。
