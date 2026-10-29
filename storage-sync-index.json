@@ -2569,6 +2569,18 @@
       "size": 136482,
       "sha256": "0e2b4a9c6e92f5e79ff4423333ec36b2ebe2ebcf933085bb76dbf706a0a71a9b"
     },
+    "storage/web/web-7e5e82e5ecd6b21b6ff9/9eb4d7e688b4a3a6/content.md": {
+      "size": 34882,
+      "sha256": "4991713909b77bd34266c329cefde6e7d98d19667e19395f3498dcc6f72d6e2c"
+    },
+    "storage/web/web-7e5e82e5ecd6b21b6ff9/9eb4d7e688b4a3a6/manifest.json": {
+      "size": 424,
+      "sha256": "fd4fc9f31cd42fa7b9bfb4b8406a3d9e35374cdb5cf44a7f2fafbd88482ccdef"
+    },
+    "storage/web/web-7e5e82e5ecd6b21b6ff9/9eb4d7e688b4a3a6/page.html": {
+      "size": 66565,
+      "sha256": "9eb4d7e688b4a3a6687f342b269ed7f245d4a8411888d97ba88ebcf0c70e07a9"
+    },
     "storage/web/web-b7884da985bf42b8710f/9709286839b27a88/content.md": {
       "size": 14752,
       "sha256": "6c0f1916826314fabbdd1095b3a2f0e8712e9e6c5a0996af307c4a8719f402f8"
