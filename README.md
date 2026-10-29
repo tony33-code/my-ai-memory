@@ -45,7 +45,11 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/setup.ps1
 
 Codex 负责阅读、判断和调度免费开源工具。GitHub 必须保存代码并记录 commit；X 先区分项目推荐和普通图文，再保存对应主体。只将审阅后的正式 Markdown 交给 LightRAG。
 
-完整命令、下载方式和 LightRAG 部署见 [内容工作流](docs/content-workflow.md)。常用入口：
+完整命令、下载方式和 LightRAG 部署见 [内容工作流](docs/content-workflow.md)。
+
+双机交替整理、增改删同步和 Agent 只读访问的拟实施方案见 [生产与阅读分离开发设计](docs/producer-reader-refactor-design.md)。该文档是开发规格，尚未实现或完成双机验收。
+
+常用入口：
 
 ```powershell
 .\.venv\Scripts\python.exe scripts/memory.py inbox
