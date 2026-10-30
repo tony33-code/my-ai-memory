@@ -8,7 +8,7 @@ function Stop-KnownReaderService {
     try { $health = Invoke-RestMethod -Uri "$url/api/health" -TimeoutSec 2 }
     catch { return }
 
-    if ($health.viewer -eq $true) {
+    if ($health.viewer -eq $true -or $health.producer -eq $true) {
         try { Invoke-RestMethod -Uri "$url/api/shutdown" -Method Post -ContentType 'application/json' -Body '{}' -TimeoutSec 3 | Out-Null }
         catch { }
     } elseif ($health.role -eq 'reader') {

@@ -173,8 +173,9 @@ def transaction_event(root, job, manifest, target):
         current = store.projection(store.load(root), 'card', manifest['card_id'], 'lifecycle')
     if target == 'active' and current['value'] and current['value']['state'] == 'purged':
         raise ValueError('Permanently purged cards require a new capture, not ordinary restore')
+    title = str(manifest.get('title') or Path(manifest['source_path']).stem).strip()[:500]
     value = {'state': target, 'path': manifest['source_path'], 'sha256': manifest['sha256'],
-             'delete_id': manifest['id']}
+             'delete_id': manifest['id'], 'title': title or Path(manifest['source_path']).stem[:500]}
     request_id = uuid.uuid5(uuid.NAMESPACE_URL, job['id'] + ':' + manifest['card_id'] + ':' + target).hex
     operation_at = job.get('created_at')
     if operation_at:
@@ -271,34 +272,56 @@ def plan_lifecycle(root):
     applied = local_receipts.get(own_id, {})
     shared = store.business(root)
     revisions = {row['object_id']: row for row in shared if row['field'] == 'content_revision'}
+    current_cards = {}
+    for category in CATEGORIES:
+        for path in (Path(root) / category).glob('*.md'):
+            meta, _ = document(path)
+            card_id = meta.get('card_id')
+            if meta.get('record_kind') == 'knowledge_card' and store.valid_id(card_id):
+                current_cards.setdefault(card_id, []).append((path, meta))
     for row in [row for row in shared if row['field'] == 'lifecycle']:
         card_id = row['object_id']
         if row['event_id'] in applied:
             continue
         value = row['value']
-        card = inside(root, value['path'])
         matches = []
+        same_card_trash = []
         for path in (Path(root) / 'storage/trash').glob('*/deletion.json'):
             manifest = json.loads(path.read_text(encoding='utf-8'))
             deletion_id = (manifest.get('state_event') or {}).get('value', {}).get('delete_id', manifest.get('id'))
-            if (manifest.get('card_id') == card_id and manifest.get('status') == 'completed'
-                    and manifest.get('sha256') == value['sha256'] and deletion_id == value['delete_id']):
-                matches.append((path, manifest))
+            if manifest.get('card_id') == card_id and manifest.get('status') == 'completed':
+                same_card_trash.append((path, manifest))
+                if deletion_id == value['delete_id']:
+                    matches.append((path, manifest))
+        if not matches and value['state'] != 'active' and same_card_trash:
+            # An offline reader may repeat an already-applied delete with a new delete_id.
+            matches = [max(same_card_trash,
+                           key=lambda item: (str(item[1].get('deleted_at', '')),
+                                             str(item[1].get('id', ''))))]
+        matches.sort(key=lambda item: (str(item[1].get('deleted_at', '')), str(item[1].get('id', ''))), reverse=True)
         plan = {'card_id': card_id, 'event_id': row['event_id'], 'target': value['state'],
                 'path': value['path'], 'sha256': value['sha256']}
-        if card.is_file():
-            meta, _ = document(card)
+        candidates = current_cards.get(card_id, [])
+        if len(candidates) == 1:
+            card, _ = candidates[0]
+            card_path = relative(root, card)
             actual_sha = digest(card.read_bytes())
             revision = revisions.get(card_id)
-            newer_content = (value['state'] == 'active' and revision and revision['value']['path'] == value['path']
+            newer_content = (value['state'] == 'active' and revision and revision['value']['path'] == card_path
                              and revision['value']['sha256'] == actual_sha
                              and revision['operation_at'] >= row['operation_at'])
-            if meta.get('card_id') != card_id or (actual_sha != value['sha256'] and not newer_content):
-                plan.update(status='waiting', reason='Local card identity or SHA differs; preserve it for review')
-            elif value['state'] == 'active':
-                plan.update(status='verify_active')
+            if value['state'] == 'active':
+                if card_path != value['path'] or (actual_sha != value['sha256'] and not newer_content):
+                    plan.update(status='waiting', reason='Waiting for the requested active card version')
+                else:
+                    plan.update(status='verify_active')
             else:
-                plan.update(status='action', operation='delete', payload={'path': value['path'], 'sha256': value['sha256']})
+                # A deletion request names the stable card identity. Apply it to that
+                # identity's current version even when the reader's snapshot is older.
+                plan.update(status='action', operation='delete',
+                            payload={'path': card_path, 'sha256': actual_sha})
+        elif len(candidates) > 1:
+            plan.update(status='waiting', reason='Duplicate files share this stable card ID; automatic selection is unsafe')
         elif value['state'] == 'active' and len(matches) == 1:
             plan.update(status='action', operation='restore', payload={'id': matches[0][1]['id']})
         elif value['state'] == 'purged' and matches:

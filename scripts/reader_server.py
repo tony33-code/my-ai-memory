@@ -1,17 +1,63 @@
-"""Loopback-only read API for an explicitly prepared snapshot."""
+"""Loopback-only reader web service for an explicitly prepared snapshot."""
 from __future__ import annotations
 
 import argparse
 import json
 import mimetypes
 import re
+import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from aimemory.reader import Snapshot, SnapshotUnavailable, status
-from aimemory import reading_state, state_manager
+from aimemory import reading_state, state_manager, state_store
+
+
+def visible_data(root, snapshot):
+    blocked = state_manager.blocked_cards(root)
+    cards = [card for card in snapshot.data['cards'] if card['id'] not in blocked]
+    paths = {card['path'] for card in cards}
+    nodes = []
+    visible_nodes = set()
+    for node in snapshot.data['nodes']:
+        remaining = [path for path in node.get('cards', []) if path in paths]
+        if remaining:
+            nodes.append({**node, 'cards': remaining})
+            visible_nodes.add(node['id'])
+    edges = [edge for edge in snapshot.data['edges']
+             if edge.get('card') in paths and edge.get('source') in visible_nodes
+             and edge.get('target') in visible_nodes]
+    lifecycle_event_ids = sorted(row['event_id'] for row in state_store.business(root)
+                                 if row['object_type'] == 'card' and row['field'] == 'lifecycle')
+    return {**snapshot.data, 'cards': cards, 'nodes': nodes, 'edges': edges,
+            'lifecycle_event_ids': lifecycle_event_ids,
+            'read_only': True, 'snapshot_id': snapshot.id}
+
+
+def reader_trash(root, snapshot):
+    cards = {card['id']: card for card in snapshot.data['cards']}
+    lifecycle = {row['object_id']: row for row in state_store.business(root)
+                 if row['object_type'] == 'card' and row['field'] == 'lifecycle'}
+    receipts = state_store.receipts(root)
+    entries = []
+    for card_id, row in lifecycle.items():
+        value = row['value']
+        applied = any(row['event_id'] in device_receipts for device_receipts in receipts.values())
+        if value['state'] == 'purged' and applied:
+            continue
+        if value['state'] not in ('trashed', 'purged'):
+            continue
+        card = cards.get(card_id)
+        title = re.search(r'(?m)^#\s+(.+)$', card['text']) if card else None
+        entries.append({'id': value['delete_id'], 'card_id': card_id,
+                        'title': value.get('title') or (title.group(1).strip() if title else Path(value['path']).stem),
+                        'source_path': value['path'], 'deleted_at': row['operation_at'],
+                        'status': 'completed' if applied else 'pending',
+                        'operation': value['state'],
+                        'location': 'trash'})
+    return sorted(entries, key=lambda entry: entry['deleted_at'] or '', reverse=True)
 
 
 def tailscale_access(root):
@@ -79,16 +125,71 @@ def make_server(root, port=8763):
             if self.command == 'GET' and parsed.path in ('/api/health', '/api/v1/status'):
                 self.send(200, status(root))
                 return
-            if self.command == 'POST' and parsed.path not in ('/api/v1/search', '/api/v1/reading-state'):
+            if self.command == 'POST' and parsed.path not in (
+                    '/api/v1/search', '/api/v1/reading-state', '/api/v1/delete-request'):
                 self.send(405, {'error': 'Reader exposes no management or shutdown operations'})
                 return
             path = unquote(parsed.path)
             snapshot = Snapshot(root)
             if self.command == 'GET' and path in ('/', '/index.html'):
-                self.send(404, {'error': 'This is a read-only API. Start the knowledge viewer with start.cmd.'})
+                from aimemory.graph import render_graph
+                body = render_graph(visible_data(root, snapshot)).encode('utf-8')
+                self.send(200, body, 'text/html; charset=utf-8')
                 return
             if path == '/api/v1/reading-state':
-                reading_state.http_request(self, root, {c['id'] for c in snapshot.data['cards']}, self.send)
+                active_cards = visible_data(root, snapshot)['cards']
+                reading_state.http_request(self, root, {c['id'] for c in active_cards}, self.send)
+                return
+            if self.command == 'GET' and path == '/api/v1/trash':
+                self.send(200, {'entries': reader_trash(root, snapshot)})
+                return
+            if self.command == 'POST' and path == '/api/v1/delete-request':
+                if self.headers.get_content_type() != 'application/json':
+                    self.send(415, {'error': 'JSON required'})
+                    return
+                length = int(self.headers.get('Content-Length', '0'))
+                if not 0 < length <= 8192:
+                    raise ValueError('Delete request is empty or too large')
+                payload = json.loads(self.rfile.read(length))
+                if (not isinstance(payload, dict) or set(payload) != {'operation', 'card_id'} or
+                        payload['operation'] not in ('trash', 'purge') or
+                        not state_store.valid_id(payload['card_id'])):
+                    raise ValueError('Invalid delete request')
+                with state_store.locked(root):
+                    current = state_store.projection(
+                        state_store.load(root), 'card', payload['card_id'], 'lifecycle')
+                if payload['operation'] == 'trash':
+                    if current['has_history'] and current['value']['state'] in ('trashed', 'purged'):
+                        applied = any(current['event_id'] in device_receipts
+                                      for device_receipts in state_store.receipts(root).values())
+                        self.send(200 if applied else 202,
+                                  {'status': 'completed' if applied else 'pending',
+                                   'card_id': payload['card_id'], 'request_id': current['event_id'],
+                                   'message': '删除已执行' if applied else '删除请求已提交，等待生产端自动处理'})
+                        return
+                    card = snapshot.card(payload['card_id'])
+                    title = re.search(r'(?m)^#\s+(.+)$', card['text'])
+                    request_id = uuid.uuid4().hex
+                    value = {'state': 'trashed', 'path': card['path'], 'sha256': card['sha256'],
+                             'delete_id': request_id,
+                             'title': (title.group(1).strip() if title else Path(card['path']).stem)[:500]}
+                else:
+                    if current['has_history'] and current['value']['state'] == 'purged':
+                        applied = any(current['event_id'] in device_receipts
+                                      for device_receipts in state_store.receipts(root).values())
+                        self.send(200 if applied else 202,
+                                  {'status': 'completed' if applied else 'pending',
+                                   'card_id': payload['card_id'], 'request_id': current['event_id'],
+                                   'message': '该卡片已永久清理' if applied else '永久清理请求已提交，等待生产端自动处理'})
+                        return
+                    if not current['has_history'] or current['value']['state'] != 'trashed':
+                        raise ValueError('卡片尚未进入回收站')
+                    value = {**current['value'], 'state': 'purged'}
+                    request_id = uuid.uuid4().hex
+                event_id = state_store.record(root, 'card', payload['card_id'], 'lifecycle', value, request_id)
+                self.send(202, {'status': 'pending_delivery', 'card_id': payload['card_id'],
+                                'request_id': request_id, 'event_id': event_id,
+                                'message': '请求已持久保存；生产端收到后会自动执行'})
                 return
             if self.command == 'POST':
                 if self.headers.get_content_type() != 'application/json':
@@ -110,23 +211,31 @@ def make_server(root, port=8763):
                 page, size = int(params.get('page', ['1'])[0]), int(params.get('page_size', ['20'])[0])
                 if page < 1 or not 1 <= size <= 100:
                     raise ValueError('Invalid pagination')
-                cards = [c for c in snapshot.data['cards'] if
+                cards = [c for c in visible_data(root, snapshot)['cards'] if
                          (not category or c['path'].split('/')[0] == category) and
                          query.casefold() in (c['text'] + c['path']).casefold()]
                 self.send(200, {'snapshot_id': snapshot.id, 'total': len(cards), 'page': page,
                                 'cards': cards[(page - 1) * size:page * size]})
             elif path.startswith('/api/v1/cards/'):
-                self.send(200, {'snapshot_id': snapshot.id, 'card': snapshot.card(path[len('/api/v1/cards/'):])})
+                card = snapshot.card(path[len('/api/v1/cards/'):])
+                if card not in visible_data(root, snapshot)['cards']:
+                    raise KeyError(card['id'])
+                self.send(200, {'snapshot_id': snapshot.id, 'card': card})
             elif path == '/api/v1/graph':
-                self.send(200, {'snapshot_id': snapshot.id, 'nodes': snapshot.data['nodes'],
-                                'edges': snapshot.data['edges']})
+                data = visible_data(root, snapshot)
+                self.send(200, {'snapshot_id': snapshot.id, 'nodes': data['nodes'], 'edges': data['edges']})
             elif path.startswith('/source/'):
                 card_path = path[len('/source/'):]
-                if card_path not in snapshot.documents:
+                if card_path not in {card['path'] for card in visible_data(root, snapshot)['cards']}:
                     raise KeyError(card_path)
                 self.send(200, snapshot.file('cards/' + card_path).read_bytes(), 'text/markdown; charset=utf-8')
             elif path.startswith('/api/v1/sources/'):
-                target, source = snapshot.source(path[len('/api/v1/sources/'):])
+                source_id = path[len('/api/v1/sources/'):]
+                visible_sources = {source['id'] for card in visible_data(root, snapshot)['cards']
+                                   for source in card.get('sources', [])}
+                if source_id not in visible_sources:
+                    raise KeyError(source_id)
+                target, source = snapshot.source(source_id)
                 self.send_response(200)
                 media_type = mimetypes.guess_type(source['name'])[0] or 'application/octet-stream'
                 if not (media_type.startswith(('image/', 'video/', 'audio/', 'text/')) or media_type == 'application/pdf'):
@@ -173,7 +282,7 @@ def make_server(root, port=8763):
 def main(root=None, port=8763):
     project_root = Path(root or Path(__file__).resolve().parents[1]).resolve()
     server = make_server(project_root, port)
-    print(f'Read-only knowledge API: http://127.0.0.1:{server.server_port}; use start.cmd for the viewer', flush=True)
+    print(f'Knowledge reader listening on http://127.0.0.1:{server.server_port}', flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

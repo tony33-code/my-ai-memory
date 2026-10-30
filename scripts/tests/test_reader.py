@@ -12,7 +12,7 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from aimemory import archive, common, graph, reader
+from aimemory import archive, common, graph, reader, state_store
 import reader_mcp_server
 import reader_server
 import viewer_server
@@ -92,15 +92,15 @@ class ReaderTests(unittest.TestCase):
         with self.assertRaises(reader.SnapshotUnavailable):
             reader.Snapshot(self.root)
 
-    def test_deleted_or_modified_card_invalidates_old_snapshot(self):
+    def test_snapshot_remains_available_while_source_changes_until_reprepared(self):
         self.prepare()
         original = self.card.read_bytes()
+        expected_sha = reader.Snapshot(self.root).card('example')['sha256']
         self.card.write_bytes(original + b'changed')
-        with self.assertRaises(reader.SnapshotUnavailable):
-            reader.Snapshot(self.root)
+        snapshot = reader.Snapshot(self.root)
+        self.assertEqual(snapshot.card('example')['sha256'], expected_sha)
         self.card.unlink()
-        with self.assertRaises(reader.SnapshotUnavailable):
-            reader.Snapshot(self.root)
+        self.assertEqual(reader.Snapshot(self.root).card('example')['sha256'], expected_sha)
         result = self.prepare()
         self.assertEqual(result['cards'], 0)
         self.assertEqual(reader.Snapshot(self.root).data['nodes'], [])
@@ -162,6 +162,19 @@ class ReaderTests(unittest.TestCase):
                     patch.object(graph, 'retrieve', return_value=result):
                 with self.assertRaises(reader.SnapshotUnavailable):
                     snapshot.search('evidence')
+
+    def test_reader_search_stops_when_snapshot_contains_a_deleted_card(self):
+        self.prepare()
+        snapshot = reader.Snapshot(self.root)
+        state_store.record(self.root, 'card', 'example', 'lifecycle', {
+            'state': 'trashed', 'path': 'tools/example.md',
+            'sha256': snapshot.documents['tools/example.md'], 'delete_id': 'a' * 32,
+        }, 'b' * 32)
+        with patch.object(graph, 'index_status') as index_status, patch.object(graph, 'retrieve') as retrieve:
+            with self.assertRaisesRegex(reader.SnapshotUnavailable, 'lifecycle request'):
+                snapshot.search('evidence')
+            index_status.assert_not_called()
+            retrieve.assert_not_called()
 
     def test_search_limits_preserved_without_contacting_backend(self):
         self.prepare()

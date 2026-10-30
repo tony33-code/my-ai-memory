@@ -193,18 +193,12 @@ class Snapshot:
 
     def check_current(self):
         from .state_manager import blocked_cards
-        # shortcut: until durable tombstones are implemented, fail closed on changed/deleted cards.
-        # This intentionally makes a stale local snapshot unavailable instead of exposing old text.
         try:
-            blocked = blocked_cards(self.root)
-            if any(card['id'] in blocked for card in self.data['cards']):
-                raise SnapshotUnavailable('Lifecycle changed; prepare a new reader snapshot')
-            for path, checksum in self.documents.items():
-                target = _card_path(self.root, path)
-                if file_sha256(target) != checksum:
-                    raise SnapshotUnavailable('Cards changed; prepare a new reader snapshot')
-        except OSError as error:
-            raise SnapshotUnavailable('Cards were removed; prepare a new reader snapshot') from error
+            # Browsing uses its immutable checked snapshot while production edits
+            # working files; lifecycle events mask deleted cards as soon as they arrive.
+            return blocked_cards(self.root)
+        except (OSError, ValueError) as error:
+            raise SnapshotUnavailable('Lifecycle state is unavailable') from error
 
     def card(self, card_id):
         for card in self.data['cards']:
@@ -226,6 +220,9 @@ class Snapshot:
                 any(not isinstance(values, list) or len(values) > 30 or
                     any(not isinstance(value, str) for value in values) for values in (high, low))):
             raise ValueError('Invalid search parameters')
+        card_ids = {card['id'] for card in self.data['cards']}
+        if card_ids.intersection(self.check_current()):
+            raise SnapshotUnavailable('A lifecycle request blocks semantic search until the index is updated')
         active = graph.index_status(self.root).get('active') or {}
         revision = active.get('revision', '')
         if (active.get('status') != 'processed' or not re.fullmatch('[a-f0-9]{64}', revision) or
@@ -236,7 +233,8 @@ class Snapshot:
         result = graph.retrieve(query, high, low, top_k, expected_revision=revision)
         if result.get('revision') != revision or result.get('generation_enabled') is not False:
             raise SnapshotUnavailable('Unverified LightRAG response; update the local adapter')
-        self.check_current()
+        if card_ids.intersection(self.check_current()):
+            raise SnapshotUnavailable('A lifecycle request arrived during semantic search')
         return {**result, 'snapshot_id': self.id}
 
 

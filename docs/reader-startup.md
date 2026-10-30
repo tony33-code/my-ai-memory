@@ -1,92 +1,67 @@
-# 统一知识阅览页与只读快照 API
+# 知识库阅览与更新
 
-知识阅览网页只有一个入口：`start.cmd` 在 `http://127.0.0.1:8763` 提供知识浏览、删除、回收站、恢复和清理，不跳转到其他端口。只读快照 API 使用同一端口，但单独运行且不提供网页；两种服务不能同时启动。Tailscale Serve 外部访问统一阅览页时，应用会继续校验配置中的准确主机名、用户身份和 HTTPS Origin。双机生产权、跨机生产协调与自动版本发布尚未实现，不能据此让两台设备同时开始生产。
-
-## 准备阅读副本
-
-在已完成仓库预检、卡片整理和来源归档的电脑上，显式运行：
+## 启动
 
 ```powershell
-.\.venv\Scripts\python.exe scripts/memory.py reader prepare
+# 快速打开已准备的知识库副本
+.\start.cmd
+
+# 显式运行资料校验、归档恢复、图谱和 LightRAG 更新，并准备新的阅览副本
+.\start.cmd update
+
+# 停止阅览、更新服务和 LightRAG
+.\start.cmd stop
 ```
 
-这一步使用正式卡片和经过校验的图关系，在 `storage/read-releases/<snapshot_id>/` 生成独立文件副本，校验后原子更新本机 `active.json`。包含正式卡片、已归档 README、网页正文/HTML 及 X 附件。Git 仓库镜像不复制到阅读快照；完整代码仍保存在现有固定 commit 归档中。
+`start.cmd` 只校验本机阅读快照并启动阅览网页，不连接 Docker、不恢复归档、不重建索引。没有可用快照时，先运行 `scripts/memory.py reader prepare`，或显式执行 `start.cmd update`。
 
-准备快照不抓取网络、不处理 Inbox、不调用生成模型、不启动 Docker、不重建 LightRAG、不提交或推送 Git。源卡片、原始归档和现有 100,000,000 字节镜像历史策略保持现状。准备失败保留上一份活动快照并清理本次候选；大来源文件按流校验和复制，不能把 100 MB 历史阈值当作附件或快照截断上限。
+阅览网页固定在 `http://127.0.0.1:8763`。资料更新服务只监听本机 `127.0.0.1:8762`，不提供网页；远程访问仍只通过 Tailscale Serve 暴露 8763，不使用 Funnel 或 `0.0.0.0`。`start.cmd stop` 是统一停止入口。
 
-返回 `status=ready` 只表示本机浏览副本已准备，不表示语义索引已经就绪、版本已远程发布或另一台已经同步。结果明确返回 `index_built=false`、`remote_published=false`。
+`start.cmd update` 完成索引后会校验并切换新的本机阅读快照，失败时保留上一份有效快照。Inbox 按 [内容工作流](content-workflow.md) 处理。
 
-## 启动和停止
+## 阅读状态与删除
+
+阅读页显式写入的已读/未读、卡片移入回收站请求和永久清理请求，使用 `storage/state/events/` 中的统一生命周期事件。删除卡片和永久清理均需二次确认。事件到达更新服务后，按稳定 `card_id` 定位当前卡片版本并自动进入既有事务队列；不会因卡片版本变化而转人工复核。永久清理保持终态。已知删除事件到达阅览端后立即屏蔽对应卡片；未收到事件的离线设备仍可能保留旧副本。
+
+更新事务保留来源共享判断、关联引用清理、图谱与完整 LightRAG 索引校验、回滚和持久回执。状态事件和设备回执可随现有 `storage/state/` 同步；锁、运行队列和 `storage/trash/` 不同步。跨设备结果以各设备回执为准。
+
+## 阅读副本
 
 ```powershell
 .\.venv\Scripts\python.exe scripts/memory.py reader status
+.\.venv\Scripts\python.exe scripts/memory.py reader prepare
 .\.venv\Scripts\python.exe scripts/memory.py reader start
 ```
 
-`memory.py reader start` 前台启动只读快照 API，供显式阅读客户端使用；它不会提供网页，也不能与 `start.cmd` 的阅览服务同时运行。`start.cmd stop` 停止阅览服务及其依赖。网页删除、恢复和清理沿用原事务队列；执行删除或恢复时仍需 LightRAG 可用。首次 Python 环境安装仍通过已有 `scripts/setup.ps1` 完成。
+`reader prepare` 将正式卡片、图谱和已归档来源复制到 `storage/read-releases/`，校验后原子切换活动快照；不抓取网络、不处理 Inbox、不建索引、不提交或推送 Git。`reader start` 在前台启动同一个网页和只读查询 API，Ctrl+C 停止。
 
-浏览与本地文本筛选不需要 LightRAG 在线。语义查询需要已启动的 LightRAG/Ollama，且索引处于 processed、卡片路径和 SHA 集合与阅读快照完全一致。查询会携带预期 revision；适配层在同一锁内执行版本检查、查询与来源映射。索引不匹配、查询过程中切换版本或生成禁用标志不正确时拒绝返回结果，不会悄悄建索引。
+本机浏览与文字筛选使用快照，不依赖 LightRAG。语义搜索要求 LightRAG 活动索引与快照的卡片路径、SHA 和 revision 相符；不匹配时不自动重建索引。
 
-统一网页服务在 `8763` 提供知识浏览和受保护的卡片管理接口。删除、恢复和清理继续沿用现有校验、二次确认、事务队列和索引核验；关闭服务的接口只接受本机请求。快照 API 的原文只允许通过快照声明的 `source_id` 读取。归档 HTML 使用 sandbox CSP，与阅览站点的脚本权限隔离。
+## 私有远程访问
 
-## 通过 Tailscale 私有访问
-
-统一阅览服务默认只监听 `127.0.0.1:8763`。远程访问使用现有 Tailscale Serve HTTPS 反向代理，不要改成监听 `0.0.0.0`，也不要使用会公开到互联网的 Funnel。服务读取 `storage/runtime/reader-access.json`，只接受其中指定的 `serve_host` 和 `allowed_users`；这份配置是本机文件，不进入 Git 或状态同步目录。远程请求还必须经过本机 loopback 代理并携带 Tailscale Serve 注入的 `Tailscale-User-Login` 身份头；外部 POST 请求必须带匹配的 HTTPS Origin。
-
-配置内容示例：
+统一阅览网页只监听 `127.0.0.1:8763`。远程访问通过 Tailscale Serve HTTPS 代理，并校验本机 `storage/runtime/reader-access.json` 中的准确 `serve_host` 和 `allowed_users`。配置格式：
 
 ```json
 {
   "schema_version": 1,
-  "serve_host": "tony.tailaae01c.ts.net",
-  "allowed_users": ["fh592556555@gmail.com"]
+  "serve_host": "device.tailnet.ts.net",
+  "allowed_users": ["user@example.com"]
 }
 ```
 
-先启动统一阅览服务，再运行 `tailscale serve --bg 8763`，按输出中的 HTTPS MagicDNS 地址访问同一个网页，并用 `tailscale serve status` 查看代理状态。Tailscale 访问策略仍应限制到可信设备；应用身份白名单作为第二道限制。普通 `http://100.x.y.z:8763` 不开放。
+先启动阅览，再运行 `tailscale serve --bg 8763`。应用要求 Tailscale 注入的用户身份和匹配的 HTTPS Origin；普通 Tailscale IP 上的 HTTP 请求不开放。
 
-## 只读 API
+## 阅读 API 与 MCP
 
 | 请求 | 功能 |
 | --- | --- |
-| `GET /api/v1/status` | 本机阅读状态；不检查网络索引、不触发生产 |
-| `GET /api/v1/cards?q=关键词&category=tools&page=1&page_size=20` | 文字筛选、分类和分页；每页 1–100 |
-| `GET /api/v1/cards/{card_id}` | 卡片、来源列表和快照 ID |
-| `GET /api/v1/graph` | 快照的节点、关系和证据 |
-| `GET /source/{category}/{name}.md` | 快照中的正式 Markdown |
-| `GET /api/v1/sources/{source_id}` | 快照中独立保存的来源/附件 |
-| `POST /api/v1/search` | 只读 LightRAG 检索；JSON 参数 query/high_level_keywords/low_level_keywords/top_k |
+| `GET /api/v1/status` | 阅读快照状态 |
+| `GET /api/v1/cards` | 搜索、分类和分页 |
+| `GET /api/v1/cards/{card_id}` | 卡片和来源信息 |
+| `GET /api/v1/graph` | 图谱节点和关系 |
+| `GET /api/v1/sources/{source_id}` | 快照中的归档来源 |
+| `POST /api/v1/search` | LightRAG 只读检索 |
+| `GET/POST /api/v1/reading-state` | 读取或显式修改已读状态 |
+| `POST /api/v1/delete-request` | 提交已确认的移入回收站或永久清理请求 |
 
-参数继承原有限制：query 1–2,000 字符，高低层关键词各最多 30，top_k 1–50（默认 10），快照最多 1,000 张卡片，卡片及 MCP 文本读取最多 2,000,000 字节。附件不通过 MCP 文本工具读取。HTTP 大附件按块传输，但首阶段未实现 Range 请求和远程文件同步。
-
-## 独立只读 MCP
-
-```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/register-mcp.ps1 -Role reader
-```
-
-这会显式注册 `my_ai_memory_reader`，重新打开 Codex 聊天后生效。默认 `-Role producer` 仍注册原有 `my_ai_memory`，不会移除现有注册。资料只读工具为 knowledge_status、list_knowledge_cards、read_knowledge_card、read_archived_text、search_knowledge；卡片列表分页返回标题与路径摘要，正文按需通过 read_knowledge_card 读取。另提供 get_reading_states 与 set_reading_state，仅用于个人已读/未读记录，不改资料。没有 Inbox、归档、finish、sync、删除等工具。使用阅读角色不自动将现有会话切换到新服务。
-
-个人状态例外使用 `GET/POST /api/v1/reading-state`；只有显式标记才写入，读取与检索不会写入。多设备事件合并及旧 localStorage 的兼容范围见 [阅读状态同步](reading-state-sync.md)。双机生产协调仍未实现。
-
-专用消费环境只注册 reader。若同一 Agent 同时拥有原生产 MCP，它仍可通过那个独立服务写入；reader 角色不能收回其他服务的权限。
-
-## 删除、修改与当前阶段的限制
-
-统一状态层已持久记录生命周期，读取前先屏蔽已知删除/清理，再核对快照正式卡片的当前 SHA。任何一张发生修改或删除，整个旧快照返回 unavailable/HTTP 503，等待显式重新 prepare。这仍是保守措施，不代表最终设计的跨机 release 发布与连续阅读已经实现。生产管理服务负责通过原事务队列应用接收状态；独立阅读服务不会执行生产事务。
-
-快照文件和来源也经过清单哈希校验；已删除卡片的旧网址不能仅凭 source_id 继续读取。现有管理服务执行永久清理时，在确认活动 LightRAG 已排除目标后，同时删除包含目标卡片的阅读快照，并保留不相关快照和正式共享来源。如果活动阅读指针仍指向一个已经失效的待清理快照，会先撤销指针。已恢复/仍存在的正式卡片会阻止这项清理。
-
-这些措施不保证撤回已经传到浏览器、外部 Agent 或其他设备的正文，也不覆盖 Git 历史、跨机离线副本及仍在传输的请求。P2/P3 需要继续实现统一发布版本、删除屏蔽记录、恢复授权链、设备确认及双机生产切换。
-
-当前服务只绑定 loopback。远程 HTTP 仅接受本机配置中精确允许的 Tailscale Serve 主机名和用户身份。Muse 云电脑是否处于允许的 tailnet 身份和访问策略范围内，仍需单独确认；这不表示任意外部 Agent 都能访问。
-
-## 验证方式
-
-```powershell
-.\.venv\Scripts\python.exe -m unittest discover -s scripts/tests -v
-```
-
-测试在临时目录和临时 HTTP 端口执行，不删除真实资料，不向 GitHub 写入，也不要求启动 Docker。覆盖快照原子切换失败、来源独立副本、篡改、卡片增改删可见性、只读工具集合、HTTP 写接口拒绝、HTML 隔离、原有永久清理对新副本的覆盖、索引版本匹配及历史裁剪阈值。模拟索引响应的测试不等同真实嵌入/检索或双机端到端验证。
-
-2026-10-29 本机已通过 28 项测试，并从现有资料生成 62 张卡片、1,680 个来源文件的独立浏览副本。临时 HTTP 服务的状态、目录、网页和图谱接口实际返回成功；现有运行中 LightRAG 的真实检索响应通过版本和 generation_enabled=false 检查。新增适配层的 revision 拒绝及并发切换逻辑通过隔离执行真实处理函数的测试验证，尚未通过重启现有生产容器做部署验收。未完成两台真实设备或 Muse 云电脑验收。
+独立只读 MCP 使用 `scripts/register-mcp.ps1 -Role reader`。它提供知识状态、卡片列表/读取、归档正文、搜索和阅读状态工具；删除请求只通过阅览网页执行。

@@ -11,7 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from aimemory import state_store as ss, state_manager as sm, reading_state, common, graph, reader
+from aimemory import state_store as ss, state_manager as sm, reading_state, common, graph, reader, deletion_cleanup
 import viewer_server as viewer
 import test_reader as fixtures
 import configure_state_sync
@@ -349,16 +349,67 @@ class LifecycleTransactionTests(unittest.TestCase):
         with self.assertRaises(reader.SnapshotUnavailable):
             reader.Snapshot(self.root)
 
-    def test_changed_local_card_is_preserved_when_peer_sha_does_not_match(self):
+    def test_peer_delete_targets_current_local_card_even_when_sha_changed(self):
         original = self.card.read_bytes()
         event = sm.transaction_event(self.root, {'id': uuid.uuid4().hex}, {
             'id': 'b' * 32, 'card_id': 'example', 'source_path': 'tools/example.md', 'sha256': 'a' * 64}, 'trashed')
         ss.publish(self.root, event)
-        self.assertEqual(sm.plan_lifecycle(self.root)[0]['status'], 'waiting')
+        plan = sm.plan_lifecycle(self.root)[0]
+        self.assertEqual(plan['status'], 'action')
+        self.assertEqual(plan['operation'], 'delete')
+        self.assertEqual(plan['payload']['path'], 'tools/example.md')
+        self.assertEqual(plan['payload']['sha256'], common.digest(original))
         with patch.object(viewer, 'enqueue_task') as enqueue:
             viewer.synchronize_states(self.jobs)
-        enqueue.assert_not_called()
+        enqueue.assert_called_once()
         self.assertEqual(self.card.read_bytes(), original)
+
+    def test_offline_repeat_delete_and_purge_reuse_existing_trash_by_card_id(self):
+        self.assertEqual(self.run_operation('delete')['status'], 'completed')
+        manifest = json.loads(self.manifest().read_text(encoding='utf-8'))
+        delete_id = manifest['id']
+        peer = fixtures.ReaderTests()
+        peer.setUp()
+        self.addCleanup(peer.doCleanups)
+        value = {**manifest['state_event']['value'], 'delete_id': uuid.uuid4().hex}
+        with patch.object(ss, 'timestamp', return_value='2099-01-01T00:00:00.000000Z'):
+            repeated = ss.record(peer.root, 'card', 'example', 'lifecycle', value, uuid.uuid4().hex)
+        ss.import_events(self.root, ss.export_events(peer.root))
+        plan = sm.plan_lifecycle(self.root)[0]
+        self.assertEqual((plan['status'], plan['event_id']), ('verify_trashed', repeated))
+
+        purge = {**value, 'state': 'purged'}
+        with patch.object(ss, 'timestamp', return_value='2099-01-01T00:00:00.000000Z'):
+            ss.record(peer.root, 'card', 'example', 'lifecycle', purge, uuid.uuid4().hex)
+        ss.import_events(self.root, ss.export_events(peer.root))
+        plan = sm.plan_lifecycle(self.root)[0]
+        self.assertEqual((plan['status'], plan['operation']), ('action', 'purge'))
+        self.assertEqual(plan['payload']['id'], delete_id)
+
+    def test_reference_cleanup_uses_exact_paths_and_restores_last_line_without_newline(self):
+        meta, _ = common.document(self.card)
+        meta['card_id'] = 'reference'
+        reference = self.root / 'tools/reference.md'
+        body = '# Reference\n\n## Notes\nSee docs/tools/example.md.\n\n## Related Projects\n- tools/example.md'
+        common.write(reference, common.markdown(meta, body).rstrip('\n'))
+        before = reference.read_bytes()
+        changes = deletion_cleanup.prune_card_references(self.root, 'tools/example.md')
+        after = reference.read_text(encoding='utf-8')
+        self.assertIn('docs/tools/example.md.', after)
+        self.assertNotIn('- tools/example.md', after)
+        deletion_cleanup.restore_card_references(self.root, changes)
+        self.assertEqual(reference.read_bytes(), before)
+
+    def test_reference_cleanup_rejects_exact_reference_outside_related_list(self):
+        meta, _ = common.document(self.card)
+        meta['card_id'] = 'reference'
+        reference = self.root / 'tools/reference.md'
+        body = '# Reference\n\n## Notes\nSee tools/example.md for details.'
+        common.write(reference, common.markdown(meta, body))
+        before = reference.read_bytes()
+        with self.assertRaisesRegex(ValueError, 'tools/reference.md:'):
+            deletion_cleanup.prune_card_references(self.root, 'tools/example.md')
+        self.assertEqual(reference.read_bytes(), before)
 
     def test_pending_peer_deleted_cards_still_protect_shared_sources(self):
         second = self.root / 'tools/second.md'

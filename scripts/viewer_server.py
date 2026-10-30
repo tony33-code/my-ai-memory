@@ -29,7 +29,7 @@ from aimemory.reader import Snapshot, SnapshotUnavailable, file_sha256, purge_sn
 from aimemory import reading_state, state_manager, state_store
 
 HOST = "127.0.0.1"
-PORT = 8763
+PORT = 8762
 API_VERSION = 7
 TRASH = ROOT / "storage/trash"
 JOBS = ROOT / "storage/delete-jobs"
@@ -333,7 +333,8 @@ def reference_cleanup_allows_hash_refresh(card_path: str, previous_sha: str, cur
     return False
 
 
-def validate_delete_request(payload: dict) -> tuple[Path, dict, str]:
+def validate_delete_request(payload: dict, expected_card_id: str | None = None,
+                            allow_unpublished: bool = False) -> tuple[Path, dict, str]:
     card_path = payload.get("path")
     if not isinstance(card_path, str):
         raise ValueError("缺少知识卡片路径")
@@ -344,7 +345,9 @@ def validate_delete_request(payload: dict) -> tuple[Path, dict, str]:
     if target.parent.parent.resolve() != ROOT.resolve() or not target.is_file():
         raise ValueError("知识卡片不存在或路径无效")
     meta, body = document(target)
-    if meta.get("record_kind") != "knowledge_card" or meta.get("status") != "processed" or meta.get("graph_include") is not True:
+    if meta.get("record_kind") != "knowledge_card" or (expected_card_id and meta.get('card_id') != expected_card_id):
+        raise ValueError("删除请求的稳定卡片身份与当前文件不匹配")
+    if not allow_unpublished and (meta.get("status") != "processed" or meta.get("graph_include") is not True):
         raise ValueError("该文件不是当前已入库的正式知识卡片，不能从阅览页删除")
     actual_digest = digest(target.read_bytes())
     if payload.get("sha256") != actual_digest:
@@ -1006,7 +1009,12 @@ def run_delete(jobs: dict, job_id: str, payload: dict, lock_stream) -> None:
     manifest = None
     event = {"id": job_id, "started_at": now(), "path": payload.get("path")}
     try:
-        source, meta, title = validate_delete_request(payload)
+        sync_event_id = jobs[job_id].get('sync_event_id')
+        event = state_store.load(ROOT).get(sync_event_id) if sync_event_id else None
+        expected_card_id = event.get('object_id') if event else None
+        source, meta, title = validate_delete_request(
+            payload, expected_card_id=expected_card_id,
+            allow_unpublished=bool(sync_event_id))
         _, body = document(source)
         source_rel = relative(ROOT, source)
         impact = relation_impact(ROOT, source_rel)
@@ -1139,8 +1147,7 @@ def run_delete(jobs: dict, job_id: str, payload: dict, lock_stream) -> None:
         message = ("删除已完成；最终状态记录发生异常" if committed else
                    "删除未完成，知识卡片与索引已恢复" if recovery_complete else
                    "自动恢复未完成，请检查回收站清单")
-        retryable = bool(manifest is not None and not committed and recovery_complete and
-                         jobs[job_id].get("sync_event_id"))
+        retryable = bool(not committed and recovery_complete and jobs[job_id].get("sync_event_id"))
         retry_after = retry_at_for_sync_job(jobs[job_id]) if retryable else None
         set_job(jobs, job_id, status="completed" if committed else "failed" if recovery_complete else "recovery_required",
                 message=message,
@@ -1365,7 +1372,7 @@ class ViewerHandler(BaseHTTPRequestHandler):
                     self.send_json(404, {'error': 'Not found'})
             return
         if parsed.path == "/api/health":
-            self.send_json(200, {"status": "ready", "viewer": True, "api_version": API_VERSION})
+            self.send_json(200, {"status": "ready", "producer": True, "api_version": API_VERSION})
             return
         if parsed.path == "/api/delete-status":
             job_id = parse_qs(parsed.query).get("id", [""])[0]
@@ -1393,22 +1400,7 @@ class ViewerHandler(BaseHTTPRequestHandler):
             self.send_json(200, {"entries": list_trash_entries()})
             return
         if parsed.path in ("/", "/index.html"):
-            from aimemory.graph import graph_data, render_graph
-            try:
-                documents = cards(ROOT)
-                source_catalog(documents)
-                data = graph_data(documents)
-                data['management_api_available'] = True
-                body = render_graph(data).encode('utf-8')
-            except (ValueError, OSError, KeyError, TypeError) as error:
-                self.send_json(503, {'error': str(error)})
-                return
-            self.send_response(200)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
-            self.send_header("Content-Length", str(len(body)))
-            self.send_header("Cache-Control", "no-store")
-            self.end_headers()
-            self.wfile.write(body)
+            self.send_json(404, {"error": "This local service processes producer transactions; use the reader on port 8763."})
             return
         if parsed.path.startswith('/archive/source/'):
             source_id = parsed.path[len('/archive/source/'):]
@@ -1742,4 +1734,7 @@ def main(port=PORT):
 
 
 if __name__ == "__main__":
-    main()
+    import argparse
+    parser = argparse.ArgumentParser(description='Local producer transaction service')
+    parser.add_argument('--port', type=int, default=PORT)
+    main(parser.parse_args().port)

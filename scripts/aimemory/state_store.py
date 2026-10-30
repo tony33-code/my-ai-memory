@@ -121,12 +121,14 @@ def validate_value(object_type, object_id, field, value):
     if field == 'published_release' and (type(value['cards']) is not int or not 0 <= value['cards'] <= 1000):
         raise ValueError('Invalid published corpus size')
     if field == 'lifecycle':
-        if (set(value) != {'state', 'path', 'sha256', 'delete_id'} or
+        if (set(value) not in ({'state', 'path', 'sha256', 'delete_id'},
+                              {'state', 'path', 'sha256', 'delete_id', 'title'}) or
                 value['state'] not in ('active', 'trashed', 'purged') or
                 not isinstance(value['path'], str) or
                 not re.fullmatch(r'(robotics|llm|papers|tools)/[a-z0-9]+(?:-[a-z0-9]+)*\.md', value['path']) or
                 not isinstance(value['sha256'], str) or not re.fullmatch('[a-f0-9]{64}', value['sha256']) or
-                not isinstance(value['delete_id'], str) or not re.fullmatch('[a-f0-9]{32}', value['delete_id'])):
+                not isinstance(value['delete_id'], str) or not re.fullmatch('[a-f0-9]{32}', value['delete_id']) or
+                ('title' in value and (not isinstance(value['title'], str) or not value['title'].strip() or len(value['title']) > 500))):
             raise ValueError('Invalid lifecycle transaction')
     if len(encoded(value)) > 32768:
         raise ValueError('State metadata is too large')

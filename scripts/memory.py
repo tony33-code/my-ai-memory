@@ -246,7 +246,7 @@ def main():
     reader_sub = reader.add_subparsers(dest='reader_command', required=True)
     reader_sub.add_parser('prepare', help='显式装配本机只读快照，不远程发布或重建 LightRAG')
     reader_sub.add_parser('status', help='检查已准备的本机阅读快照')
-    reader_start = reader_sub.add_parser('start', help='前台启动只读快照 API；不提供阅览网页，Ctrl+C 停止')
+    reader_start = reader_sub.add_parser('start', help='前台启动阅读网页和本机阅读 API，Ctrl+C 停止')
     reader_start.add_argument('--port', type=int, default=8763)
     sub.add_parser("inbox", help="阅读所有待处理记录，列出原文与候选仓库")
     p = sub.add_parser("read-x", help="调用 gallery-dl 读取原帖，输出供 Codex 审阅")
