@@ -11,14 +11,17 @@
   <header>
     <div class="reader-brand"><span class="brand-mark" aria-hidden="true">__BRAND_MARK__</span><div><p class="brand-eyebrow">MY AI MEMORY</p><h1 id="page-title">知识阅览</h1></div><p class="reader-caption">收藏线索，连接知识。</p></div>
     <div class="toolbar">
-      <input id="search" type="search" placeholder="搜索标题、摘要、要点或正文" aria-label="搜索知识卡片">
       <select id="category-filter" aria-label="按分类筛选"><option value="">全部分类</option></select>
       <select id="subcategory-filter" aria-label="按细分分类筛选" hidden><option value="">全部细分分类</option></select>
       <select id="source-filter" aria-label="按来源筛选"><option value="">全部来源</option></select>
       <select id="read-filter" aria-label="按阅读状态筛选"><option value="">阅读状态：全部</option><option value="unread">未读</option><option value="read">已读</option></select>
+      <div class="toolbar-summary">
+        <input id="search" type="search" placeholder="搜索标题、摘要、要点或正文" aria-label="搜索知识卡片">
+        <span id="result-count" class="result-count"></span>
+        <span id="reading-status" class="reading-connection" role="status" aria-live="polite" aria-label="阅读状态未连接" data-state="disconnected"></span>
+        <span id="stats" class="stats"></span>
+      </div>
       <button id="trash-open" class="trash-open" type="button">回收站</button>
-      <span id="reading-status" class="reading-connection" role="status" aria-live="polite" aria-label="阅读状态未连接" data-state="disconnected"></span>
-      <span id="stats" class="stats"></span>
     </div>
     <nav class="tabs" aria-label="知识视图">
       <button id="library-tab" class="tab active" type="button">知识卡片</button>
@@ -31,7 +34,6 @@
 
   <main id="library-view" class="library-layout">
     <section class="library-list" aria-label="知识卡片列表">
-      <div class="list-heading"><div><p class="section-eyebrow">YOUR COLLECTION</p><h2>我的知识卡片</h2></div><span id="result-count"></span></div>
       <div id="card-grid" class="card-grid"></div>
     </section>
     <article id="card-detail" class="detail-panel" aria-live="polite"></article>
@@ -157,14 +159,16 @@
     let primaryView="library";
     let deleteStartState=null;
     const routeRestoreKey='my-ai-memory:restore-view-after-delete:v1';
+    const graphWorkspace=document.querySelector('#graph-view'),graphExplorerBar=graphWorkspace.querySelector('.graph-explorer-bar'),headerToolbar=document.querySelector('header .toolbar');
+    function placeGraphExplorerBar(inHeader){const parent=inHeader?headerToolbar:graphWorkspace;if(graphExplorerBar.parentElement===parent)return;if(inHeader)parent.append(graphExplorerBar);else parent.prepend(graphExplorerBar)}
     const readOnly=data.read_only===true;
     const managementApiAvailable=!readOnly&&data.management_api_available===true;
     if(readOnly){document.querySelector('#trash-open').hidden=true;document.querySelector('.reader-caption').textContent='只读资料副本 · '+data.snapshot_id;}
 
     function captureViewState(){return {view:document.querySelector('#library-view').hidden?'graph':'library',graphMode,graphCardPath,selectedCardPath:selectedCard?.path||'',search:document.querySelector('#search').value,category:document.querySelector('#category-filter').value,subcategory:document.querySelector('#subcategory-filter').value,source:document.querySelector('#source-filter').value,read:document.querySelector('#read-filter').value,graphCategory:graphCategoryFilter.value,graphSubcategory:graphSubcategoryFilter.value,libraryScroll:document.querySelector('.library-list').scrollTop,graphScroll:document.querySelector('#graph-view').scrollTop}}
     function pushCurrentView(){viewHistory.push(captureViewState());if(viewHistory.length>30)viewHistory.shift()}
-    function setTabView(view){const graph=view==='graph';primaryView=graph?'graph':'library';document.querySelector('#library-view').hidden=graph;document.querySelector('#graph-view').hidden=!graph;document.querySelector('#library-tab').classList.toggle('active',!graph);document.querySelector('#graph-tab').classList.toggle('active',graph);document.body.classList.toggle('global-graph-active',graph&&graphMode==='global')}
-    function applyPageRoute(){const trash=location.hash==='#trash';document.querySelector('#trash-view').hidden=!trash;document.querySelector('header .toolbar').hidden=trash;document.querySelector('header .tabs').hidden=trash;document.querySelector('#page-title').textContent=trash?'回收站':'知识阅览';if(trash){document.body.classList.remove('global-graph-active');const notice=sessionStorage.getItem('my-ai-memory:trash-notice:v1');if(notice){document.querySelector('#trash-status').textContent=notice;sessionStorage.removeItem('my-ai-memory:trash-notice:v1')}document.querySelector('#library-view').hidden=true;document.querySelector('#graph-view').hidden=true;refreshTrash()}else setTabView(primaryView)}
+    function setTabView(view){const graph=view==='graph',global=graph&&graphMode==='global';primaryView=graph?'graph':'library';placeGraphExplorerBar(global);document.querySelector('#library-view').hidden=graph;document.querySelector('#graph-view').hidden=!graph;document.querySelector('#library-tab').classList.toggle('active',!graph);document.querySelector('#graph-tab').classList.toggle('active',graph);document.body.classList.toggle('global-graph-active',global)}
+    function applyPageRoute(){const trash=location.hash==='#trash';document.querySelector('#trash-view').hidden=!trash;headerToolbar.hidden=trash;document.querySelector('header .tabs').hidden=trash;document.querySelector('#page-title').textContent=trash?'回收站':'知识阅览';if(trash){placeGraphExplorerBar(false);document.body.classList.remove('global-graph-active');const notice=sessionStorage.getItem('my-ai-memory:trash-notice:v1');if(notice){document.querySelector('#trash-status').textContent=notice;sessionStorage.removeItem('my-ai-memory:trash-notice:v1')}document.querySelector('#library-view').hidden=true;document.querySelector('#graph-view').hidden=true;refreshTrash()}else setTabView(primaryView)}
     function navigateToTrash(){const clear=document.querySelector('#trash-empty');clear.textContent='清空回收站';delete clear.dataset.armed;if(location.hash==='#trash')refreshTrash();else location.hash='trash'}
     function leaveTrashPage(){if(location.hash==='#trash'){history.replaceState(null,'',location.pathname+location.search);applyPageRoute()}else setTabView(primaryView)}
     function restoreViewState(state){
@@ -376,7 +380,7 @@
       graphCategoryFilter.previousElementSibling.hidden=local;graphCategoryFilter.hidden=local;const showSubcategory=!local&&subcategoriesFor(graphCategoryFilter.value).length>0;graphSubcategoryFilter.previousElementSibling.hidden=!showSubcategory;graphSubcategoryFilter.hidden=!showSubcategory;
       document.querySelector('#graph-card-select-label').hidden=!local;graphCardSelect.hidden=!local;document.querySelector('#graph-global-reset').hidden=!global;document.querySelector('#graph-fullscreen').hidden=!global;document.querySelector('#graph-zoom-controls').hidden=mode==='overview';
       graphOverview.hidden=!overview;graphGlobalView.hidden=!global;graphLocal.hidden=!local;
-      document.querySelector('#graph-view').classList.toggle('is-global',global);document.body.classList.toggle('global-graph-active',global);
+      document.querySelector('#graph-view').classList.toggle('is-global',global);placeGraphExplorerBar(global&&primaryView==='graph');document.body.classList.toggle('global-graph-active',global&&primaryView==='graph');
       if(local&&!graphCardPath){const preferred=selectedCard&&byPath.has(selectedCard.path)?selectedCard.path:orderedCards[0]?.path; if(preferred)selectGraphCard(preferred);else drawLocalGraph()}
       else drawGraph();
     }

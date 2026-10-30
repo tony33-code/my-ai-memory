@@ -44,8 +44,23 @@ header h1 {
   flex-wrap: wrap;
 }
 .toolbar input {
-  flex: 1 1 320px;
-  max-width: 620px;
+  flex: 0 1 280px;
+  min-width: 220px;
+  max-width: 320px;
+}
+.toolbar-summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1 1 520px;
+  min-width: min-content;
+}
+.result-count {
+  flex: 0 0 auto;
+  color: #adbbb1;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .toolbar input,
 .toolbar select {
@@ -59,6 +74,7 @@ header h1 {
   color: var(--muted);
   font-size: 13px;
   margin-left: auto;
+  white-space: nowrap;
 }
 .reading-connection {
   width: 8px;
@@ -124,21 +140,9 @@ header h1 {
   overflow: auto;
   max-height: calc(100vh - 172px);
 }
-.list-heading {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-  margin: 0 0 12px;
-}
-.list-heading h2,
 .detail-panel h2 {
   margin: 0;
   font-size: 18px;
-}
-.list-heading span {
-  font-size: 12px;
-  color: var(--muted);
 }
 .card-grid {
   display: grid;
@@ -956,6 +960,7 @@ header h1 {
   overflow: auto;
 }
 .trash-open {
+  margin-left: auto;
   border: 1px solid var(--line-accent);
   background: var(--panel2);
   color: var(--text);
@@ -1145,16 +1150,15 @@ header h1 {
     width: 100%;
   }
 }
-body.global-graph-active header .toolbar {
+body.global-graph-active header .toolbar > :not(.graph-explorer-bar) {
   display: none;
 }
-body.global-graph-active header {
-  padding-top: 12px;
-  padding-bottom: 10px;
-}
-body.global-graph-active header h1 {
-  font-size: 19px;
-  margin-bottom: 2px;
+body.global-graph-active header .toolbar > .graph-explorer-bar {
+  flex: 1 1 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
 }
 #graph-view.is-global {
   display: flex;
@@ -1163,18 +1167,18 @@ body.global-graph-active header h1 {
   padding: 0;
   background: var(--bg);
 }
-#graph-view.is-global .graph-explorer-bar {
+body.global-graph-active .graph-explorer-bar {
   flex: none;
   margin: 0;
   padding: 9px 16px;
   background: var(--bg);
   border-bottom: 1px solid var(--line);
 }
-#graph-view.is-global .graph-scope {
+body.global-graph-active .graph-scope {
   border-radius: 4px;
   padding: 7px 11px;
 }
-#graph-view.is-global .graph-scope.active {
+body.global-graph-active .graph-scope.active {
   background: var(--panel-selected);
   border-color: var(--line-accent);
 }
@@ -1391,9 +1395,6 @@ body.global-graph-active header h1 {
   top: 12px;
 }
 @media (max-width: 720px) {
-  body.global-graph-active header {
-    padding: 12px;
-  }
   .graph-global-panel {
     min-height: 60vh;
   }
@@ -1414,11 +1415,11 @@ body.global-graph-active header h1 {
     right: 10px;
     width: min(340px, calc(100% - 20px));
   }
-  #graph-view.is-global .graph-explorer-bar {
+  body.global-graph-active .graph-explorer-bar {
     padding: 8px;
     gap: 6px;
   }
-  #graph-view.is-global .graph-scope {
+  body.global-graph-active .graph-scope {
     font-size: 12px;
     padding: 7px 8px;
   }
@@ -1490,8 +1491,7 @@ body > header {
   object-fit: cover;
   border-radius: 50%;
 }
-.brand-eyebrow,
-.section-eyebrow {
+.brand-eyebrow {
   margin: 0 0 4px;
   font-size: 10px;
   font-weight: 600;
@@ -1534,8 +1534,8 @@ header h1 {
   max-width: 220px;
 }
 .stats {
-  width: 100%;
-  margin: 4px 0 0;
+  width: auto;
+  margin: 0 0 0 auto;
   font-size: 11px;
   letter-spacing: 0.02em;
 }
@@ -1584,23 +1584,12 @@ summary:focus-visible {
   background: transparent;
   border: 0;
   border-radius: 0;
+  position: sticky;
+  top: calc(var(--reader-header-height, 218px) + 24px);
+  height: calc(100dvh - var(--reader-header-height, 218px) - 48px);
   max-height: calc(100dvh - var(--reader-header-height, 218px) - 48px);
   scrollbar-width: thin;
   scrollbar-color: #44574a transparent;
-}
-.list-heading {
-  margin-bottom: 18px;
-  padding: 0 2px;
-  align-items: center;
-}
-.list-heading h2 {
-  font-size: 16px;
-  font-weight: 600;
-}
-.list-heading > span {
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-  color: #adbbb1;
 }
 .card-grid {
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1695,6 +1684,7 @@ summary:focus-visible {
 }
 .detail-panel {
   top: calc(var(--reader-header-height, 218px) + 24px);
+  height: calc(100dvh - var(--reader-header-height, 218px) - 48px);
   max-height: calc(100dvh - var(--reader-header-height, 218px) - 48px);
   padding: 30px 34px;
   border-color: #3e4c43;
@@ -1936,9 +1926,6 @@ summary:focus-visible {
 .section-body td {
   overflow-wrap: anywhere;
 }
-body.global-graph-active .reader-brand {
-  margin-bottom: 0;
-}
 @media (min-width: 1500px) {
   .library-layout {
     grid-template-columns: minmax(0, 1fr) minmax(480px, 0.9fr);
@@ -1968,7 +1955,14 @@ body.global-graph-active .reader-brand {
     display: none;
   }
   .toolbar input {
-    flex-basis: 100%;
+    flex: 1 1 100%;
+    min-width: 0;
+    max-width: none;
+  }
+  .toolbar-summary {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    min-width: 0;
   }
   .toolbar select {
     flex: 1 1 calc(50% - 8px);
@@ -1982,6 +1976,8 @@ body.global-graph-active .reader-brand {
     gap: 22px;
   }
   .library-list {
+    position: static;
+    height: auto;
     max-height: none;
     width: 100%;
     padding: 0;
@@ -1995,6 +1991,7 @@ body.global-graph-active .reader-brand {
   }
   .detail-panel {
     position: static;
+    height: auto;
     width: 100%;
     max-height: none;
     padding: 24px 20px;
@@ -2213,12 +2210,12 @@ button:disabled {
   min-height: calc(100dvh - var(--reader-header-height, 144px));
   background: var(--bg);
 }
-#graph-view.is-global .graph-explorer-bar {
+body.global-graph-active .graph-explorer-bar {
   background: var(--panel);
   border-color: var(--line);
   padding: 12px 24px;
 }
-#graph-view.is-global .graph-scope.active {
+body.global-graph-active .graph-scope.active {
   background: var(--panel-selected);
   border-color: var(--accent);
 }
@@ -2299,7 +2296,7 @@ button:disabled {
   .graph-global-panel {
     min-height: 65dvh;
   }
-  #graph-view.is-global .graph-explorer-bar {
+  body.global-graph-active .graph-explorer-bar {
     padding: 12px;
   }
   .graph-global-meta {
