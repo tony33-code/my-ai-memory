@@ -4,7 +4,7 @@
 
 ## 本机使用
 
-双击 `start.cmd` 启动本机服务并打开知识阅览页；如 LightRAG 页面要求 API Key，直接粘贴启动入口复制的本机密钥。`stop.cmd` 停止服务并保留资料。重新打开 Codex 聊天后可使用已注册的 `my_ai_memory` MCP。
+双击 `start.cmd` 启动本机服务并打开知识阅览页；如 LightRAG 页面要求 API Key，直接粘贴启动入口复制的本机密钥。运行 `start.cmd stop` 停止服务并保留资料。重新打开 Codex 聊天后可使用已注册的 `my_ai_memory` MCP。
 
 多台设备同步 `storage/posts/` 和 `storage/web/` 时，可通过 Tailscale 连接 Syncthing 做双向增量同步，并用仓库里的 SHA-256 清单验收；实际归档文件不会上传 GitHub。配置流程见 [多设备存储同步](docs/tailscale-storage-sync.md)。
 首次启动会自动准备 Python 3.12 虚拟环境和锁定依赖，并按知识卡片记录的固定 commit，以 `depth=1` 直接下载缺失的 GitHub 代码快照，避免先拉完整 Git 历史。若机器没有 `uv`，启动脚本会下载官方 Windows 程序并校验 SHA256。Git for Windows（含 Git LFS）和 Docker Desktop 需预先安装。X 帖子和网页原始归档不属于 GitHub 仓库代码；缺失时必须从 `storage/` 备份恢复，启动会列出具体路径。
@@ -21,7 +21,7 @@ Codex 负责所有理解、提取关系和回答；本地仅运行免费的 BGE-
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/setup.ps1
 ```
 
-环境使用 Python 3.12；依赖版本和哈希记录在 `requirements.lock.txt`。恢复 GitHub 归档可单独预览：
+环境使用 Python 3.12；固定依赖版本和哈希都记录在唯一的 `requirements.lock.txt`。恢复 GitHub 归档可单独预览：
 
 ```powershell
 .\.venv\Scripts\python.exe scripts/memory.py restore-archives --dry-run
@@ -49,9 +49,9 @@ Codex 负责阅读、判断和调度免费开源工具。GitHub 必须保存代�
 
 双机交替整理、增改删同步和 Agent 只读访问的拟实施方案见 [生产与阅读分离开发设计](docs/producer-reader-refactor-design.md)。该文档是开发规格，尚未实现或完成双机验收。
 
-重构分支已提供第一阶段的只读快照/API：先显式运行 `scripts/memory.py reader prepare`。本机浏览器统一从 `start.cmd` 打开 `http://127.0.0.1:8762`，包含阅览、删除与回收站；本机访问 8763 根路径会跳转到统一网页。`reader.cmd` 只在需要只读快照 API/MCP 时启动 8763，不自动整理 Inbox、恢复归档或建立索引。使用范围和当前限制见 [阅读快照与 API 说明](docs/reader-startup.md)。双机生产权与自动同步尚未实现。
+知识阅览网页只有一个入口：`start.cmd` 使用 `http://127.0.0.1:8763`，提供卡片浏览、删除和回收站；Tailscale 外部访问沿用已配置的 HTTPS 入口与用户白名单。只读快照 API 仍需显式运行 `scripts/memory.py reader prepare`，并通过 `scripts/memory.py reader start` 单独启动；它不提供网页，不能与阅览服务同时占用 8763。启动不会整理 Inbox、下载来源或重建索引。使用范围和当前限制见 [阅读快照与 API 说明](docs/reader-startup.md)。双机生产权与自动同步尚未实现。
 
-已读/未读使用网页与 Agent 共用的服务端个人状态，与生命周期共用统一事件，按 UTC 时间戳取最新，支持持久补发和各机应用确认；旧 localStorage 可手动导入。接入方式与同步范围见 [阅读状态同步](docs/reading-state-sync.md)。跨设备传输仍需配置或手动导入/导出。
+已读/未读使用网页与 Agent 共用的服务端个人状态，与生命周期共用统一事件，按 UTC 时间戳取最新，支持持久补发和各机应用确认。旧 localStorage 标记只在原浏览器兼容显示，阅览页不再提供导入按钮。接入方式与同步范围见 [阅读状态同步](docs/reading-state-sync.md)。跨设备传输仍需配置或手动导入/导出。
 
 已读、生命周期、采集、内容版本、来源和设备执行状态的代码清点与统一目标规范见 [双机统一状态管理](docs/unified-state-management.md)。已接入统一事件、阅读兼容和生命周期事务；`memory.py state status` / `GET /api/v1/state` 提供统一查询，内容文件继续由原 Git/归档流程同步。共享生产权和完整 release 发布仍待实现。
 

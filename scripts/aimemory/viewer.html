@@ -17,7 +17,7 @@
       <select id="source-filter" aria-label="按来源筛选"><option value="">全部来源</option></select>
       <select id="read-filter" aria-label="按阅读状态筛选"><option value="">阅读状态：全部</option><option value="unread">未读</option><option value="read">已读</option></select>
       <button id="trash-open" class="trash-open" type="button">回收站</button>
-      <button id="import-reading" type="button" hidden>导入旧已读记录</button><span id="reading-status" role="status" aria-live="polite">阅读状态加载中</span>
+      <span id="reading-status" class="reading-connection" role="status" aria-live="polite" aria-label="阅读状态未连接" data-state="disconnected"></span>
       <span id="stats" class="stats"></span>
     </div>
     <nav class="tabs" aria-label="知识视图">
@@ -27,6 +27,7 @@
   </header>
 
   <div id="delete-progress-banner" class="delete-progress-banner" role="status" hidden><div class="delete-progress-content"><span id="delete-progress-summary"></span><ul id="delete-queue-list" class="delete-queue-list" hidden></ul></div><button id="delete-progress-open" type="button">查看队列</button></div>
+  <div id="reading-feedback" class="reading-feedback" role="status" aria-live="polite" hidden></div>
 
   <main id="library-view" class="library-layout">
     <section class="library-list" aria-label="知识卡片列表">
@@ -107,31 +108,28 @@
     const legacyReadPaths=(()=>{try{const stored=JSON.parse(localStorage.getItem(readStorageKey)||'[]');return Array.isArray(stored)?stored.filter(path=>byPath.has(path)):[]}catch{return []}})();
     const stateOf=card=>readingStates.get((typeof card==='string'?byPath.get(card):card)?.id);
     const legacyPending=card=>legacyReadPaths.includes(typeof card==='string'?card:card.path)&&!stateOf(card)?.has_history;
-    const pendingLegacyCount=()=>data.cards.filter(legacyPending).length;
     const isRead=card=>stateOf(card)?.has_history?stateOf(card).is_read===true:legacyPending(card);
-    const readLabel=card=>legacyPending(card)?'已读（本机旧记录，待迁移）':!readingReady?'状态不可用':stateOf(card)?.sync_pending?'同步待完成':isRead(card)?'已读':'未读';
+    const readLabel=card=>legacyPending(card)?'已读（本机旧记录）':!readingReady?'状态不可用':stateOf(card)?.sync_pending?'同步待完成':isRead(card)?'已读':'未读';
     const matchesRead=(card,filter)=>!filter||(filter==='read'?isRead(card):readingReady&&stateOf(card)?.is_read===false&&!legacyPending(card));
-    function refreshReadingViews(){const panel=document.querySelector('#card-detail'),scroll=panel.scrollTop;document.querySelector('#import-reading').disabled=!readingReady||readingBusy;renderLibrary();renderGraphOverview();if(graphMode==='local'&&graphCardPath)drawLocalGraph();else if(selectedCard)renderDetail(selectedCard);panel.scrollTop=scroll}
+    let readingFeedbackTimer;
+    function setReadingConnection(connected){const indicator=document.querySelector('#reading-status'),label=connected?'阅读状态已连接':'阅读状态不可用';indicator.dataset.state=connected?'connected':'disconnected';indicator.setAttribute('aria-label',label);indicator.title=label}
+    function showReadingFeedback(message){const feedback=document.querySelector('#reading-feedback');feedback.textContent=message;feedback.hidden=false;clearTimeout(readingFeedbackTimer);readingFeedbackTimer=setTimeout(()=>{feedback.hidden=true},6000)}
+    function refreshReadingViews(){const panel=document.querySelector('#card-detail'),scroll=panel.scrollTop;renderLibrary();renderGraphOverview();if(graphMode==='local'&&graphCardPath)drawLocalGraph();else if(selectedCard)renderDetail(selectedCard);panel.scrollTop=scroll}
     async function loadReadingStates(){
       if(readingLoading)return;readingLoading=true;
       try{const response=await fetch('/api/v1/reading-state',{cache:'no-store',signal:AbortSignal.timeout(10000)});const result=await response.json();if(!response.ok)throw Error(result.error||'读取失败');
         const changed=!readingReady||JSON.stringify([...readingStates.values()])!==JSON.stringify(result.states);readingStates=new Map(result.states.map(state=>[state.card_id,state]));readingReady=true;
-        document.querySelector('#reading-status').textContent=pendingLegacyCount()?`发现 ${pendingLegacyCount()} 条本机旧已读记录，请点击导入`:'阅读状态已连接';if(changed)refreshReadingViews();
-      }catch(error){readingReady=false;document.querySelector('#reading-status').textContent='阅读状态不可用，请恢复连接后重试';refreshReadingViews()}
+        setReadingConnection(true);if(changed)refreshReadingViews();
+      }catch(error){readingReady=false;setReadingConnection(false);refreshReadingViews()}
       finally{readingLoading=false}
     }
     async function writeReadingState(card,value){
       if(!readingReady||readingBusy||!stateOf(card)||stateOf(card).sync_pending)return;
       readingBusy=true;refreshReadingViews();
       try{const response=await fetch('/api/v1/reading-state',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({card_id:card.id,is_read:value,expected_version:stateOf(card).version,request_id:crypto.randomUUID().replaceAll('-','')}),signal:AbortSignal.timeout(10000)});
-        const result=await response.json();if(!response.ok)throw Error(result.error||'保存失败');readingStates.set(card.id,result);document.querySelector('#reading-status').textContent='阅读状态已保存';return true;
-      }catch(error){await loadReadingStates();document.querySelector('#reading-status').textContent='保存未确认：'+error.message+'；请刷新状态后重试';return false}
+        const result=await response.json();if(!response.ok)throw Error(result.error||'保存失败');readingStates.set(card.id,result);setReadingConnection(true);return true;
+      }catch(error){await loadReadingStates();showReadingFeedback('阅读状态保存未确认，状态已刷新，请检查后重试。');return false}
       finally{readingBusy=false;refreshReadingViews()}
-    }
-    async function importLegacyReading(){
-      if(readingBusy)return;await loadReadingStates();if(!readingReady)return;
-      let imported=0;for(const path of legacyReadPaths){const card=byPath.get(path),state=stateOf(card);if(!state||state.has_history)continue;if(await writeReadingState(card,true))imported++;else return}
-      document.querySelector('#reading-status').textContent=`已导入 ${imported} 条旧已读记录；已有服务端状态保留`;document.querySelector('#import-reading').hidden=pendingLegacyCount()===0;
     }
     const titleOf=card=>((card.text.match(/^#\s+(.+)$/m)||[])[1]||card.path.split('/').pop().replace(/\.md$/,''));
     const metaOf=card=>card.metadata||{};
@@ -160,7 +158,7 @@
     let deleteStartState=null;
     const routeRestoreKey='my-ai-memory:restore-view-after-delete:v1';
     const readOnly=data.read_only===true;
-    const managementApiAvailable=!readOnly&&location.protocol==='http:'&&location.hostname==='127.0.0.1'&&location.port==='8762';
+    const managementApiAvailable=!readOnly&&data.management_api_available===true;
     if(readOnly){document.querySelector('#trash-open').hidden=true;document.querySelector('.reader-caption').textContent='只读资料副本 · '+data.snapshot_id;}
 
     function captureViewState(){return {view:document.querySelector('#library-view').hidden?'graph':'library',graphMode,graphCardPath,selectedCardPath:selectedCard?.path||'',search:document.querySelector('#search').value,category:document.querySelector('#category-filter').value,subcategory:document.querySelector('#subcategory-filter').value,source:document.querySelector('#source-filter').value,read:document.querySelector('#read-filter').value,graphCategory:graphCategoryFilter.value,graphSubcategory:graphSubcategoryFilter.value,libraryScroll:document.querySelector('.library-list').scrollTop,graphScroll:document.querySelector('#graph-view').scrollTop}}
@@ -254,10 +252,10 @@
     function relationImpactFor(card){const nodes=data.nodes.filter(node=>(node.cards||[]).includes(card.path));const shared=nodes.filter(node=>(node.cards||[]).some(path=>path!==card.path));return {edges_removed:data.edges.filter(edge=>edge.card===card.path).length,unique_entities_removed:nodes.length-shared.length,shared_entities_retained:shared.length}}
     function makeBackButton(){const button=document.createElement('button');button.type='button';button.className='return-button';button.textContent='返回上一级';button.addEventListener('click',goBack);return button}
     const terminalDeleteStates=new Set(['completed','failed','recovery_required','interrupted']);
-    function setDeleteButtonsDisabled(disabled){document.querySelectorAll('.delete-button[data-path]').forEach(button=>{const queued=queuedDeletePaths.has(button.dataset.path);button.disabled=disabled||!managementApiAvailable||activeTrashJob||queued;button.textContent=queued?'已排队':'删除';button.title=queued?'该卡片已在删除队列中':managementApiAvailable?'点击后查看影响，再确认删除':'请运行 start.cmd，并从本机知识阅览页使用删除'});const confirm=document.querySelector('#delete-confirm');if(confirm)confirm.disabled=disabled||!managementApiAvailable||activeTrashJob}
+    function setDeleteButtonsDisabled(disabled){document.querySelectorAll('.delete-button[data-path]').forEach(button=>{const queued=queuedDeletePaths.has(button.dataset.path);button.disabled=disabled||!managementApiAvailable||activeTrashJob||queued;button.textContent=queued?'已排队':'删除';button.title=queued?'该卡片已在删除队列中':managementApiAvailable?'点击后查看影响，再确认删除':'当前服务未启用卡片管理'});const confirm=document.querySelector('#delete-confirm');if(confirm)confirm.disabled=disabled||!managementApiAvailable||activeTrashJob}
     function setDeleteStatus(message){document.querySelector('#delete-status').textContent=message;const summary=document.querySelector('#delete-progress-summary');if(!document.querySelector('#delete-progress-banner').hidden)summary.textContent=message}
     function openDeleteQueueDialog(){const dialog=document.querySelector('#delete-dialog');document.querySelector('#delete-dialog-title').textContent='删除队列';document.querySelector('#delete-dialog-name').textContent='';document.querySelector('#delete-dialog-impact').textContent='队列按顺序处理；每项在关系图和 LightRAG 索引更新成功后完成。';document.querySelector('#delete-confirm').hidden=true;document.querySelector('#delete-cancel').hidden=true;const close=document.querySelector('#delete-close');close.hidden=false;close.textContent='关闭';close.onclick=()=>dialog.close();if(!dialog.open)dialog.showModal()}
-    function makeDeleteButton(card){const button=document.createElement('button');button.type='button';button.className='delete-button';button.dataset.path=card.path;button.textContent=queuedDeletePaths.has(card.path)?'已排队':'删除';button.disabled=!managementApiAvailable||activeTrashJob||queuedDeletePaths.has(card.path);button.title=queuedDeletePaths.has(card.path)?'该卡片已在删除队列中':managementApiAvailable?'点击后查看影响，再确认删除':'请运行 start.cmd，并从本机知识阅览页使用删除';button.addEventListener('click',()=>requestDelete(card));return button}
+    function makeDeleteButton(card){const button=document.createElement('button');button.type='button';button.className='delete-button';button.dataset.path=card.path;button.textContent=queuedDeletePaths.has(card.path)?'已排队':'删除';button.disabled=!managementApiAvailable||activeTrashJob||queuedDeletePaths.has(card.path);button.title=queuedDeletePaths.has(card.path)?'该卡片已在删除队列中':managementApiAvailable?'点击后查看影响，再确认删除':'当前服务未启用卡片管理';button.addEventListener('click',()=>requestDelete(card));return button}
     function requestDelete(card){if(!managementApiAvailable||activeTrashJob||pendingDeleteCard||queuedDeletePaths.has(card.path))return;pendingDeleteCard=card;const impact=relationImpactFor(card),dialog=document.querySelector('#delete-dialog'),confirm=document.querySelector('#delete-confirm'),cancel=document.querySelector('#delete-cancel'),close=document.querySelector('#delete-close'),banner=document.querySelector('#delete-progress-banner');document.querySelector('#delete-dialog-title').textContent='确认删除知识卡片';document.querySelector('#delete-dialog-name').textContent=`${titleOf(card)}（${card.path}）`;document.querySelector('#delete-dialog-impact').textContent=`将移除 ${impact.edges_removed} 条本卡关系和 ${impact.unique_entities_removed} 个仅由本卡引用的实体；${impact.shared_entities_retained} 个仍被其他卡片引用的实体会保留。`;setDeleteStatus('确认后将加入删除队列；每项依次更新本地图谱与 LightRAG 索引。');banner.hidden=deleteQueue.size===0;confirm.hidden=false;confirm.disabled=false;confirm.textContent='确认并排队';cancel.hidden=false;cancel.disabled=false;close.hidden=true;confirm.onclick=()=>{const selected=pendingDeleteCard;if(!selected||queuedDeletePaths.has(selected.path))return;pendingDeleteCard=null;if(!deleteStartState)deleteStartState=captureViewState();document.querySelector('#delete-dialog-title').textContent='删除队列';confirm.hidden=true;cancel.hidden=true;close.hidden=false;close.disabled=false;close.onclick=()=>dialog.close();banner.hidden=false;document.querySelector('#delete-progress-open').textContent='查看队列';document.querySelector('#delete-progress-open').onclick=()=>{if(!dialog.open)dialog.showModal()};submitDelete(selected)};cancel.onclick=()=>{pendingDeleteCard=null;dialog.close()};close.onclick=()=>dialog.close();dialog.oncancel=()=>{pendingDeleteCard=null};dialog.showModal()}
     function makeDeleteQueueItem(entry){const item=document.createElement('li'),name=document.createElement('span'),state=document.createElement('span');item.className='delete-queue-item';name.textContent=entry.title||entry.path;let label=({submitting:'提交中',queued:'排队中',moving:'移入回收站',indexing:'更新索引',rolling_back:'回滚中',completed:'完成',failed:'失败',recovery_required:'需要恢复',unknown:'状态待确认'}[entry.status]||entry.status||'等待处理');if(entry.queuePosition)label+=`（第 ${entry.queuePosition} 项）`;state.textContent=label;state.title=entry.message||entry.error||'';item.append(name,state);return item}
     function renderDeleteQueue(){const lists=[document.querySelector('#delete-queue-list'),document.querySelector('#delete-dialog-queue-list')],summary=document.querySelector('#delete-progress-summary'),entries=[...deleteQueue.values()];for(const list of lists){list.replaceChildren();list.hidden=!entries.length;for(const entry of entries)list.append(makeDeleteQueueItem(entry))}const active=entries.filter(entry=>!terminalDeleteStates.has(entry.status)).length;if(!activeTrashJob)summary.textContent=active?`删除队列：${active} 项处理中或等待中`:`删除队列：${entries.length} 项`}
@@ -273,7 +271,7 @@
       const filtered=trashEntries.filter(entry=>[entry.title,entry.source_path,(entry.source_items||[]).map(item=>item.source_path).join(' '),(entry.shared_sources_retained||[]).join(' ')].join(' ').toLowerCase().includes(query));
       const pageCount=Math.max(1,Math.ceil(filtered.length/pageSize));trashPage=Math.min(Math.max(1,trashPage),pageCount);const start=(trashPage-1)*pageSize;
       const purgeable=trashEntries.some(entry=>entry.status==='completed');count.textContent=query?filtered.length+' / '+trashEntries.length+' 项':trashEntries.length+' 项';pageLabel.textContent=filtered.length?'第 '+trashPage+' / '+pageCount+' 页 · '+filtered.length+' 项':'';prev.disabled=trashPage<=1;next.disabled=trashPage>=pageCount;empty.disabled=!purgeable||activeTrashJob;
-      list.replaceChildren();if(!managementApiAvailable){const note=document.createElement('p');note.className='empty';note.textContent='请通过本机 start.cmd 打开的阅览页管理回收站。';list.append(note);empty.disabled=true;return}
+      list.replaceChildren();if(!managementApiAvailable){const note=document.createElement('p');note.className='empty';note.textContent='当前服务未启用卡片管理。';list.append(note);empty.disabled=true;return}
       if(!trashEntries.length||!filtered.length){const note=document.createElement('p');note.className='empty';note.textContent=trashEntries.length?'没有符合搜索条件的条目。':'回收站为空。';list.append(note);return}
       for(const entry of filtered.slice(start,start+pageSize)){
         const article=document.createElement('article'),title=document.createElement('h3'),path=document.createElement('p'),date=document.createElement('p'),state=document.createElement('p'),sources=document.createElement('p'),actions=document.createElement('div'),restore=document.createElement('button'),purge=document.createElement('button');
@@ -326,19 +324,19 @@
       for(const value of values){const a=safeLink(value);if(a)list.append(a)}if(list.childNodes.length)target.append(list);
     }
     function addArchiveLink(target,card){
-      if(readOnly){
-        const sources=Array.isArray(card.sources)?card.sources:[];if(!sources.length)return;
+      const sources=Array.isArray(card.sources)?card.sources:[];
+      if(sources.length){
         const group=document.createElement('details');group.className='archive-source-group';group.open=sources.length<=4;
         const summary=document.createElement('summary'),label=document.createElement('span'),count=document.createElement('span');label.textContent='归档文件';count.className='archive-source-count';count.textContent=`${sources.length} 个`;summary.append(label,count);group.append(summary);
         const list=document.createElement('div');list.className='archive-source-list';
         for(const source of sources){
-          const sourceName=String(source.name||'来源文件'),link=document.createElement('a');link.className='archive-link archive-source-link';link.href='/api/v1/sources/'+encodeURIComponent(source.id);link.title=sourceName;link.target='_blank';link.rel='noopener noreferrer';
+          const sourceName=String(source.name||'来源文件'),link=document.createElement('a');link.className='archive-link archive-source-link';link.href=(readOnly?'/api/v1/sources/':'/archive/source/')+encodeURIComponent(source.id);link.title=sourceName;link.target='_blank';link.rel='noopener noreferrer';
           const kind=document.createElement('span');kind.className='archive-source-kind';kind.textContent=(sourceName.match(/\.([^.]+)$/)?.[1]||'FILE').toUpperCase().slice(0,4);
           const name=document.createElement('span');name.className='archive-source-name';name.textContent=sourceName;link.append(kind,name);list.append(link);
         }
-        group.append(list);target.append(group);return;
+        group.append(list);target.append(group);
       }
-      if(!managementApiAvailable||!Array.isArray(card.archived_posts)||!card.archived_posts.length)return;
+      if(readOnly||!managementApiAvailable||!Array.isArray(card.archived_posts)||!card.archived_posts.length)return;
       const heading=document.createElement('h3');heading.textContent='本地原帖归档';target.append(heading);
       const link=document.createElement('a');link.className='archive-link';link.href=`/archive/${card.path.split('/').map(encodeURIComponent).join('/')}`;
       link.textContent='打开已下载原帖和附件';link.target='_blank';link.rel='noopener noreferrer';target.append(link);
@@ -553,8 +551,6 @@
     document.querySelector('#card-detail').addEventListener('toggle',scheduleReadingProgress,true);
     window.addEventListener('scroll',scheduleReadingProgress,{passive:true});window.addEventListener('resize',scheduleReadingProgress);
     fillFilters();fillGraphControls();renderLibrary();renderGraphOverview();
-    document.querySelector('#import-reading').hidden=legacyReadPaths.length===0;
-    document.querySelector('#import-reading').onclick=importLegacyReading;
     loadReadingStates();setInterval(loadReadingStates,15000);window.addEventListener('focus',loadReadingStates);
 
     try{const saved=sessionStorage.getItem(routeRestoreKey);if(saved){sessionStorage.removeItem(routeRestoreKey);const route=JSON.parse(saved);viewHistory=Array.isArray(route.history)?route.history:[];restoreViewState(route.state)}}catch{}

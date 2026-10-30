@@ -60,6 +60,29 @@ header h1 {
   font-size: 13px;
   margin-left: auto;
 }
+.reading-connection {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 8px;
+  border-radius: 50%;
+  background: #d65f5f;
+}
+.reading-connection[data-state="connected"] {
+  background: #55bd78;
+}
+.reading-feedback {
+  position: fixed;
+  z-index: 20;
+  right: 18px;
+  bottom: 18px;
+  max-width: min(420px, calc(100vw - 36px));
+  padding: 10px 14px;
+  border: 1px solid #d65f5f;
+  border-radius: 10px;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 8px 28px #0004;
+}
 .tabs {
   display: flex;
   gap: 8px;

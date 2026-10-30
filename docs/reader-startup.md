@@ -1,6 +1,6 @@
-# 阅读快照与只读 API：首阶段使用说明
+# 统一知识阅览页与只读快照 API
 
-当前分支实现 P1 的本机只读快照与 API。浏览器只有一个入口：`start.cmd` 启动的 `http://127.0.0.1:8762`，同时提供知识阅览、删除、回收站、恢复和清理。8763 服务仅保留只读快照 API/MCP；本机打开它的根路径会跳转到 8762，远程请求不会得到第二套网页或生产管理接口。本阶段没有实现远端生产权、跨机删除记录和自动版本分发；不能据此将两台设备同时开始生产。
+知识阅览网页只有一个入口：`start.cmd` 在 `http://127.0.0.1:8763` 提供知识浏览、删除、回收站、恢复和清理，不跳转到其他端口。只读快照 API 使用同一端口，但单独运行且不提供网页；两种服务不能同时启动。Tailscale Serve 外部访问统一阅览页时，应用会继续校验配置中的准确主机名、用户身份和 HTTPS Origin。双机生产权、跨机生产协调与自动版本发布尚未实现，不能据此让两台设备同时开始生产。
 
 ## 准备阅读副本
 
@@ -23,15 +23,15 @@
 .\.venv\Scripts\python.exe scripts/memory.py reader start
 ```
 
-也可以双击根目录 `reader.cmd`，启动 `http://127.0.0.1:8763` 的只读快照 API。若在本机浏览器访问该服务根路径，会跳转到统一管理阅览页 `http://127.0.0.1:8762`；先运行 `start.cmd` 才能使用删除和回收站。`reader.cmd` 程序前台运行，Ctrl+C 停止；不自动打开浏览器、不拉取 Git、不下载模型或恢复归档。首次 Python 环境安装仍通过已有 `scripts/setup.ps1` 完成。
+`memory.py reader start` 前台启动只读快照 API，供显式阅读客户端使用；它不会提供网页，也不能与 `start.cmd` 的阅览服务同时运行。`start.cmd stop` 停止阅览服务及其依赖。网页删除、恢复和清理沿用原事务队列；执行删除或恢复时仍需 LightRAG 可用。首次 Python 环境安装仍通过已有 `scripts/setup.ps1` 完成。
 
 浏览与本地文本筛选不需要 LightRAG 在线。语义查询需要已启动的 LightRAG/Ollama，且索引处于 processed、卡片路径和 SHA 集合与阅读快照完全一致。查询会携带预期 revision；适配层在同一锁内执行版本检查、查询与来源映射。索引不匹配、查询过程中切换版本或生成禁用标志不正确时拒绝返回结果，不会悄悄建索引。
 
-8763 的 HTTP 服务不提供修改卡片、回收站、队列或关闭其他服务的接口；原文只允许通过快照声明的 source_id 读取。删除、恢复和清理只由 8762 的本机生产管理服务执行，并沿用现有校验、二次确认、事务队列和索引核验。归档 HTML 使用 sandbox CSP，与阅览站点的脚本权限隔离。
+统一网页服务在 `8763` 提供知识浏览和受保护的卡片管理接口。删除、恢复和清理继续沿用现有校验、二次确认、事务队列和索引核验；关闭服务的接口只接受本机请求。快照 API 的原文只允许通过快照声明的 `source_id` 读取。归档 HTML 使用 sandbox CSP，与阅览站点的脚本权限隔离。
 
 ## 通过 Tailscale 私有访问
 
-只读 API 默认监听 `127.0.0.1:8763`。需要远程访问 API 时，使用 Tailscale Serve 作为 HTTPS 反向代理，不要改成监听 `0.0.0.0`，也不要使用会公开到互联网的 Funnel。服务读取 `storage/runtime/reader-access.json`，只接受其中指定的 `serve_host` 和 `allowed_users`；这份配置是本机文件，不进入 Git 或状态同步目录。请求还必须经过本机 loopback 代理并携带 Tailscale Serve 注入的 `Tailscale-User-Login` 身份头；外部 POST 请求必须带匹配的 HTTPS Origin。
+统一阅览服务默认只监听 `127.0.0.1:8763`。远程访问使用现有 Tailscale Serve HTTPS 反向代理，不要改成监听 `0.0.0.0`，也不要使用会公开到互联网的 Funnel。服务读取 `storage/runtime/reader-access.json`，只接受其中指定的 `serve_host` 和 `allowed_users`；这份配置是本机文件，不进入 Git 或状态同步目录。远程请求还必须经过本机 loopback 代理并携带 Tailscale Serve 注入的 `Tailscale-User-Login` 身份头；外部 POST 请求必须带匹配的 HTTPS Origin。
 
 配置内容示例：
 
@@ -43,7 +43,7 @@
 }
 ```
 
-先启动本机只读 API，再运行 `tailscale serve --bg 8763`，按输出中的 HTTPS MagicDNS 地址访问 API，并用 `tailscale serve status` 查看代理状态。Tailscale 访问策略仍应限制到可信设备；应用身份白名单作为第二道限制。普通 `http://100.x.y.z:8763` 不开放。阅览网页和删除管理仍只由本机 8762 服务提供，不经远程 API 代理开放。
+先启动统一阅览服务，再运行 `tailscale serve --bg 8763`，按输出中的 HTTPS MagicDNS 地址访问同一个网页，并用 `tailscale serve status` 查看代理状态。Tailscale 访问策略仍应限制到可信设备；应用身份白名单作为第二道限制。普通 `http://100.x.y.z:8763` 不开放。
 
 ## 只读 API
 
@@ -67,7 +67,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/register-mcp.ps1
 
 这会显式注册 `my_ai_memory_reader`，重新打开 Codex 聊天后生效。默认 `-Role producer` 仍注册原有 `my_ai_memory`，不会移除现有注册。资料只读工具为 knowledge_status、list_knowledge_cards、read_knowledge_card、read_archived_text、search_knowledge；卡片列表分页返回标题与路径摘要，正文按需通过 read_knowledge_card 读取。另提供 get_reading_states 与 set_reading_state，仅用于个人已读/未读记录，不改资料。没有 Inbox、归档、finish、sync、删除等工具。使用阅读角色不自动将现有会话切换到新服务。
 
-个人状态例外使用 `GET/POST /api/v1/reading-state`；只有显式标记才写入，读取与检索不会写入。多设备事件合并、旧 localStorage 导入与同步配置见 [阅读状态同步](reading-state-sync.md)。双机生产协调仍未实现。
+个人状态例外使用 `GET/POST /api/v1/reading-state`；只有显式标记才写入，读取与检索不会写入。多设备事件合并及旧 localStorage 的兼容范围见 [阅读状态同步](reading-state-sync.md)。双机生产协调仍未实现。
 
 专用消费环境只注册 reader。若同一 Agent 同时拥有原生产 MCP，它仍可通过那个独立服务写入；reader 角色不能收回其他服务的权限。
 

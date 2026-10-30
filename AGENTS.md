@@ -9,7 +9,7 @@
 - 处理时将收藏原文、已核实事实、分析判断和待核实内容分开记录，并保留可追溯来源。
 - iOS 快捷指令目前只有配置文档；未在设备上安装或验收时，不得描述为已完成。
 - 用户未明确要求时，不提交、推送或通过外部 API 写入资料。
-- 重构分支的 `reader.cmd` / `memory.py reader start` 及 `reader_mcp_server.py` 只读已显式准备的本机阅读快照，不自动处理 Inbox、下载来源、恢复归档或重建索引。`reader prepare` 是显式写入本机副本的操作。例外仅为用户明确要求的已读/未读个人状态：网页与 Agent 共用服务端事件，以 card_id 关联，不修改卡片或索引，检索和打开资料不得自动标记；双机只合并追加事件，不同步锁文件，配置见 docs/reading-state-sync.md。Tailscale 远程网页访问只允许通过 Serve 到 loopback 的 HTTPS 代理，并校验本机 `storage/runtime/reader-access.json` 中的精确主机名和用户身份；不监听 `0.0.0.0`，不启用 Funnel。共享生产权和完整 release 发布仍待实现，不能据此放宽现行单机生产约定；使用范围见 docs/reader-startup.md。
+- `memory.py reader start` 与 `reader_mcp_server.py` 只读已显式准备的本机阅读快照，不提供网页，也不自动处理 Inbox、下载来源、恢复归档或重建索引。唯一阅览网页由 `start.cmd` 启动，包含经授权的删除管理；`start.cmd stop` 用于停止服务。`reader prepare` 是显式写入本机副本的操作。例外仅为用户明确要求的已读/未读个人状态：网页与 Agent 共用服务端事件，以 card_id 关联，不修改卡片或索引，检索和打开资料不得自动标记；双机只合并追加事件，不同步锁文件，配置见 docs/reading-state-sync.md。Tailscale 远程网页访问只允许通过 Serve 到 loopback 的 HTTPS 代理，并校验本机 `storage/runtime/reader-access.json` 中的精确主机名和用户身份；不监听 `0.0.0.0`，不启用 Funnel。共享生产权和完整 release 发布仍待实现，不能据此放宽现行单机生产约定；使用范围见 docs/reader-startup.md。
 
 ## 新会话与启动前检查
 

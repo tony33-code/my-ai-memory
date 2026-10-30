@@ -16,6 +16,7 @@ from collections import deque
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path, PurePosixPath
+from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -24,11 +25,11 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from aimemory.common import CATEGORIES, contains_reference, digest, document, inside, json_write, mutation, now, relative
 from aimemory.deletion_cleanup import prune_card_references, restore_card_references, stale_page_snapshots
 from aimemory.graph import cards, curated_documents, export_graph, index_status, sync, wait_for_index
-from aimemory.reader import purge_snapshots
+from aimemory.reader import Snapshot, SnapshotUnavailable, file_sha256, purge_snapshots, source_entries, status as reader_status
 from aimemory import reading_state, state_manager, state_store
 
 HOST = "127.0.0.1"
-PORT = 8762
+PORT = 8763
 API_VERSION = 7
 TRASH = ROOT / "storage/trash"
 JOBS = ROOT / "storage/delete-jobs"
@@ -40,6 +41,37 @@ QUEUE_CONDITION = threading.Condition()
 PENDING_JOBS = deque()
 QUEUE_WORKER = None
 ACTIVE_QUEUE_JOB = None
+
+
+def tailscale_access(root):
+    path = Path(root) / 'storage/runtime/reader-access.json'
+    try:
+        if path.is_symlink() or not path.is_file():
+            return None
+        value = json.loads(path.read_text(encoding='utf-8'))
+        if not isinstance(value, dict):
+            return None
+        host, users = value.get('serve_host'), value.get('allowed_users')
+        if (set(value) != {'schema_version', 'serve_host', 'allowed_users'} or value.get('schema_version') != 1 or
+                not isinstance(host, str) or not re.fullmatch(r'[a-z0-9.-]+\.ts\.net', host) or
+                not isinstance(users, list) or not users or
+                any(not isinstance(user, str) or not re.fullmatch(r'[^\s@]+@[^\s@]+', user) for user in users)):
+            return None
+        return host, frozenset(user.lower() for user in users)
+    except (OSError, ValueError, TypeError):
+        return None
+
+
+def source_catalog(documents):
+    catalog = {}
+    for card in documents:
+        sources = []
+        for entry in source_entries(ROOT, card):
+            source_id = digest(entry['path'])[:32]
+            sources.append({'id': source_id, 'name': entry['name']})
+            catalog.setdefault(source_id, entry)
+        card['sources'] = sources
+    return catalog
 
 
 def title_from(text: str, path: Path) -> str:
@@ -1239,24 +1271,98 @@ class ViewerHandler(BaseHTTPRequestHandler):
         if self.client_address[0] not in ("127.0.0.1", "::1"):
             return False
         host = self.headers.get("Host", "").lower()
-        if host not in (f"{HOST}:{PORT}", f"localhost:{PORT}"):
+        port = self.server.server_port
+        if host not in (f"{HOST}:{port}", f"localhost:{port}"):
             return False
         origin = self.headers.get("Origin")
-        return origin in (None, f"http://{HOST}:{PORT}")
+        return origin in (None, f"http://{HOST}:{port}", f"http://localhost:{port}")
+
+    def authorized_request(self) -> bool:
+        if self.local_request():
+            return True
+        if self.client_address[0] != "127.0.0.1":
+            return False
+        access = getattr(self.server, "serve_access", None)
+        if not access:
+            return False
+        serve_host, allowed_users = access
+        host = self.headers.get("Host", "").lower().rstrip(".")
+        identity = self.headers.get("Tailscale-User-Login", "").strip().lower()
+        origin = self.headers.get("Origin")
+        origin_ok = origin == f"https://{serve_host}" or (self.command in ("GET", "HEAD") and origin is None)
+        return (host in (serve_host, f"{serve_host}:443") and identity in allowed_users and origin_ok)
+
+    def read_snapshot(self):
+        try:
+            return Snapshot(ROOT)
+        except SnapshotUnavailable as error:
+            self.send_json(503, {'error': str(error), 'status': 'reader_unavailable'})
+            return None
+
+    def send_source_file(self, target, source):
+        media_type = mimetypes.guess_type(source['name'])[0] or 'application/octet-stream'
+        if not (media_type.startswith(('image/', 'video/', 'audio/', 'text/')) or media_type == 'application/pdf'):
+            media_type = 'application/octet-stream'
+        if source['name'].lower().endswith(('.md', '.markdown')):
+            media_type = 'text/markdown; charset=utf-8'
+        self.send_response(200)
+        self.send_header('Content-Type', media_type)
+        self.send_header('Content-Length', str(source.get('size', target.stat().st_size)))
+        self.send_header('Cache-Control', 'no-store')
+        self.send_header('X-Content-Type-Options', 'nosniff')
+        self.send_header('Content-Security-Policy', "sandbox; default-src 'none'; style-src 'unsafe-inline'")
+        self.end_headers()
+        with target.open('rb') as stream:
+            for chunk in iter(lambda: stream.read(1024 * 1024), b''):
+                self.wfile.write(chunk)
 
     def do_GET(self):
-        if not self.local_request():
+        if not self.authorized_request():
             self.send_error(403)
             return
         parsed = urlsplit(self.path)
         if parsed.path == '/api/v1/state':
             try:
-                self.send_json(200, state_manager.overview(ROOT))
+                self.send_json(200, state_manager.overview(ROOT, consumer=True))
             except (ValueError, OSError, KeyError) as error:
                 self.send_json(503, {'error': str(error)})
             return
+        if parsed.path == '/api/v1/status':
+            self.send_json(200, reader_status(ROOT))
+            return
         if parsed.path == '/api/v1/reading-state':
             self.reading_state_request()
+            return
+        if parsed.path == '/api/v1/cards' or parsed.path.startswith('/api/v1/cards/') or parsed.path == '/api/v1/graph':
+            snapshot = self.read_snapshot()
+            if snapshot is None:
+                return
+            if parsed.path == '/api/v1/cards':
+                params = parse_qs(parsed.query)
+                query = params.get('q', [''])[0]
+                category = params.get('category', [''])[0]
+                try:
+                    page, size = int(params.get('page', ['1'])[0]), int(params.get('page_size', ['20'])[0])
+                except ValueError:
+                    self.send_json(400, {'error': 'Invalid pagination'})
+                    return
+                if len(query) > 2000 or page < 1 or not 1 <= size <= 100:
+                    self.send_json(400, {'error': 'Invalid pagination or query'})
+                    return
+                found = [card for card in snapshot.data['cards'] if
+                         (not category or card['path'].split('/')[0] == category) and
+                         query.casefold() in (card['text'] + card['path']).casefold()]
+                self.send_json(200, {'snapshot_id': snapshot.id, 'total': len(found), 'page': page,
+                                     'cards': found[(page - 1) * size:page * size]})
+            elif parsed.path == '/api/v1/graph':
+                self.send_json(200, {'snapshot_id': snapshot.id, 'nodes': snapshot.data['nodes'],
+                                     'edges': snapshot.data['edges']})
+            else:
+                card_id = unquote(parsed.path[len('/api/v1/cards/'):])
+                try:
+                    self.send_json(200, {'snapshot_id': snapshot.id, 'card': snapshot.card(card_id)})
+                except KeyError:
+                    self.send_json(404, {'error': 'Not found'})
             return
         if parsed.path == "/api/health":
             self.send_json(200, {"status": "ready", "viewer": True, "api_version": API_VERSION})
@@ -1287,14 +1393,14 @@ class ViewerHandler(BaseHTTPRequestHandler):
             self.send_json(200, {"entries": list_trash_entries()})
             return
         if parsed.path in ("/", "/index.html"):
-            target = ROOT / "storage/graph/index.html"
-            if not target.is_file():
-                self.send_error(404, "请先运行 memory.py graph 生成知识阅览页")
-                return
             from aimemory.graph import graph_data, render_graph
             try:
-                body = render_graph(graph_data(cards(ROOT))).encode('utf-8')
-            except (ValueError, OSError) as error:
+                documents = cards(ROOT)
+                source_catalog(documents)
+                data = graph_data(documents)
+                data['management_api_available'] = True
+                body = render_graph(data).encode('utf-8')
+            except (ValueError, OSError, KeyError, TypeError) as error:
                 self.send_json(503, {'error': str(error)})
                 return
             self.send_response(200)
@@ -1303,6 +1409,38 @@ class ViewerHandler(BaseHTTPRequestHandler):
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
             self.wfile.write(body)
+            return
+        if parsed.path.startswith('/archive/source/'):
+            source_id = parsed.path[len('/archive/source/'):]
+            if not re.fullmatch(r'[a-f0-9]{32}', source_id):
+                self.send_json(404, {'error': 'Not found'})
+                return
+            try:
+                source = source_catalog(cards(ROOT)).get(source_id)
+                if not source:
+                    self.send_json(404, {'error': 'Not found'})
+                    return
+                target = inside(ROOT, source['path'])
+                if source.get('sha256') and file_sha256(target) != source['sha256']:
+                    raise ValueError('Archived source checksum mismatch')
+                self.send_source_file(target, source)
+            except (ValueError, OSError, KeyError, TypeError) as error:
+                self.send_json(404, {'error': str(error)})
+            return
+        if parsed.path.startswith('/api/v1/sources/'):
+            source_id = parsed.path[len('/api/v1/sources/'):]
+            if not re.fullmatch(r'[a-f0-9]{32}', source_id):
+                self.send_json(404, {'error': 'Not found'})
+                return
+            snapshot = self.read_snapshot()
+            if snapshot is None:
+                return
+            try:
+                target, source = snapshot.source(source_id)
+            except KeyError:
+                self.send_json(404, {'error': 'Not found'})
+                return
+            self.send_source_file(target, source)
             return
         if parsed.path.startswith("/archive/media/"):
             raw = unquote(parsed.path[len("/archive/media/"):])
@@ -1373,14 +1511,37 @@ class ViewerHandler(BaseHTTPRequestHandler):
             self.send_json(503, {'error': 'Card inventory unavailable'})
 
     def do_POST(self):
-        if not self.local_request():
+        if not self.authorized_request():
             self.send_error(403)
             return
         parsed = urlsplit(self.path)
         if parsed.path == '/api/v1/reading-state':
             self.reading_state_request()
             return
+        if parsed.path == '/api/v1/search':
+            if self.headers.get_content_type() != 'application/json':
+                self.send_json(415, {'error': 'JSON required'})
+                return
+            try:
+                length = int(self.headers.get('Content-Length', '0'))
+                if not 0 < length <= 32768:
+                    raise ValueError('Search body is empty or too large')
+                payload = json.loads(self.rfile.read(length))
+                if not isinstance(payload, dict) or set(payload) - {'query', 'high_level_keywords', 'low_level_keywords', 'top_k'}:
+                    raise ValueError('Unsupported search fields')
+                snapshot = self.read_snapshot()
+                if snapshot is None:
+                    return
+                self.send_json(200, snapshot.search(**payload))
+            except (ValueError, json.JSONDecodeError, UnicodeDecodeError) as error:
+                self.send_json(400, {'error': str(error)})
+            except (HTTPError, URLError, TimeoutError) as error:
+                self.send_json(503, {'error': f'LightRAG unavailable: {error}'})
+            return
         if parsed.path == "/api/shutdown":
+            if not self.local_request():
+                self.send_json(403, {"error": "Shutdown is available only from the local browser"})
+                return
             self.send_json(200, {"status": "stopping"})
             threading.Thread(target=self.server.shutdown, daemon=True).start()
             return
@@ -1562,16 +1723,17 @@ def state_sync_worker(jobs):
         time.sleep(5)
 
 
-def main():
-    state_manager.initialize(ROOT)
-    state_manager.recover_outbox(ROOT, append_audit_once)
-    load_persisted_jobs(ViewerHandler.jobs)
-    ensure_queue_worker(ViewerHandler.jobs)
-    threading.Thread(target=state_sync_worker, args=(ViewerHandler.jobs,), daemon=True).start()
-    server = ThreadingHTTPServer((HOST, PORT), ViewerHandler)
+def main(port=PORT):
+    server = ThreadingHTTPServer((HOST, port), ViewerHandler)
+    server.serve_access = tailscale_access(ROOT)
     server.daemon_threads = False
-    print(f"Knowledge viewer listening on http://{HOST}:{PORT}", flush=True)
     try:
+        state_manager.initialize(ROOT)
+        state_manager.recover_outbox(ROOT, append_audit_once)
+        load_persisted_jobs(ViewerHandler.jobs)
+        ensure_queue_worker(ViewerHandler.jobs)
+        threading.Thread(target=state_sync_worker, args=(ViewerHandler.jobs,), daemon=True).start()
+        print(f"Knowledge viewer listening on http://{HOST}:{port}", flush=True)
         server.serve_forever(poll_interval=0.5)
     except KeyboardInterrupt:
         pass

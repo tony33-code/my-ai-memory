@@ -1,4 +1,4 @@
-"""Loopback-only read API for the prepared snapshot; the browser UI is served by the producer viewer."""
+"""Loopback-only read API for an explicitly prepared snapshot."""
 from __future__ import annotations
 
 import argparse
@@ -83,19 +83,10 @@ def make_server(root, port=8763):
                 self.send(405, {'error': 'Reader exposes no management or shutdown operations'})
                 return
             path = unquote(parsed.path)
-            if self.command == 'GET' and path in ('/', '/index.html'):
-                local_hosts = (f'127.0.0.1:{self.server.server_port}', f'localhost:{self.server.server_port}')
-                host = self.headers.get('Host', '').lower().rstrip('.')
-                if self.client_address[0] == '127.0.0.1' and host in local_hosts:
-                    self.send_response(302)
-                    self.send_header('Location', 'http://127.0.0.1:8762/')
-                    self.send_header('Cache-Control', 'no-store')
-                    self.send_header('Content-Length', '0')
-                    self.end_headers()
-                else:
-                    self.send(404, {'error': 'The browser viewer is available locally at http://127.0.0.1:8762; this endpoint exposes read-only APIs.'})
-                return
             snapshot = Snapshot(root)
+            if self.command == 'GET' and path in ('/', '/index.html'):
+                self.send(404, {'error': 'This is a read-only API. Start the knowledge viewer with start.cmd.'})
+                return
             if path == '/api/v1/reading-state':
                 reading_state.http_request(self, root, {c['id'] for c in snapshot.data['cards']}, self.send)
                 return
@@ -180,8 +171,9 @@ def make_server(root, port=8763):
 
 
 def main(root=None, port=8763):
-    server = make_server(root or Path(__file__).resolve().parents[1], port)
-    print(f'Read-only knowledge API: http://127.0.0.1:{server.server_port}; browser viewer: http://127.0.0.1:8762/ (start.cmd)', flush=True)
+    project_root = Path(root or Path(__file__).resolve().parents[1]).resolve()
+    server = make_server(project_root, port)
+    print(f'Read-only knowledge API: http://127.0.0.1:{server.server_port}; use start.cmd for the viewer', flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

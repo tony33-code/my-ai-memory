@@ -7,7 +7,7 @@ import time
 from pathlib import Path
 from urllib.request import Request, urlopen
 
-from .common import CATEGORIES, digest, document, inside, json_read, json_write, now, relative, write
+from .common import CATEGORIES, digest, document, inside, json_read, json_write, now, relative
 
 
 def cards(root, include_blocked=False):
@@ -101,9 +101,8 @@ def export_graph(root):
     data = graph_data(cards(root))
     folder = Path(root) / "storage/graph"
     json_write(folder / "graph.json", data)
-    write(folder / "index.html", render_graph(data))
     return {"cards": len(data["cards"]), "nodes": len(data["nodes"]),
-            "edges": len(data["edges"]), "viewer": str(folder / "index.html")}
+            "edges": len(data["edges"])}
 
 
 def api(path, body=None, method=None):

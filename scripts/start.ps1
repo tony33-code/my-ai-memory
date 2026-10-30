@@ -107,7 +107,7 @@ try {
     }
     if (-not $ready) { throw 'LightRAG did not become ready. Check docker compose logs lightrag.' }
     & $python (Join-Path $projectRoot 'scripts/memory.py') graph
-    if ($LASTEXITCODE -ne 0) { throw 'Could not refresh the knowledge viewer. Check card metadata and graph evidence.' }
+    if ($LASTEXITCODE -ne 0) { throw 'Could not refresh local graph data. Check card metadata and graph evidence.' }
     Write-Host 'Checking the local LightRAG index against processed knowledge cards...'
     & $python (Join-Path $projectRoot 'scripts/memory.py') sync --apply --wait
     if ($LASTEXITCODE -ne 0) { throw 'LightRAG index is not ready for the current cards. See memory.py status.' }
@@ -122,22 +122,17 @@ try {
     if ($signatureLength -eq 16 -and [Text.Encoding]::ASCII.GetString($signature) -eq '%TSD-Header-###%') {
         throw 'scripts/viewer_server.py contains a TSD wrapper instead of readable Python source. This file is tracked by Git; restore its plaintext source from a trusted project revision. Python setup, LightRAG, and graph export are already ready; rerunning setup will not repair this file.'
     }
-    $viewerUrl = 'http://127.0.0.1:8762'
+    . (Join-Path $PSScriptRoot 'reader_service_control.ps1')
+    Stop-KnownReaderService -Port 8762 -PythonPath $python
+    $viewerUrl = 'http://127.0.0.1:8763'
     $viewerReady = $false
+    $viewerStatus = $null
     try {
         $viewerStatus = Invoke-RestMethod -Uri "$viewerUrl/api/health" -TimeoutSec 2
         $viewerReady = $viewerStatus.status -eq 'ready' -and $viewerStatus.viewer -eq $true -and $viewerStatus.api_version -eq 7
     } catch { }
     if (-not $viewerReady) {
-        if ($viewerStatus -and $viewerStatus.viewer -eq $true) {
-            try {
-                Invoke-RestMethod -Uri "$viewerUrl/api/shutdown" -Method Post -ContentType 'application/json' -Body '{}' -TimeoutSec 3 | Out-Null
-                for ($attempt = 0; $attempt -lt 20; $attempt++) {
-                    Start-Sleep -Milliseconds 500
-                    try { Invoke-RestMethod -Uri "$viewerUrl/api/health" -TimeoutSec 1 | Out-Null } catch { break }
-                }
-            } catch { }
-        }
+        Stop-KnownReaderService -Port 8763 -PythonPath $python
         # Do not let the background viewer inherit the startup log pipe.
         $launchViewer = @'
 import subprocess, sys

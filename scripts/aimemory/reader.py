@@ -42,9 +42,9 @@ def _source_path(root, value):
     return target
 
 
-def source_files(root, card):
-    """Only files explicitly belonging to reviewed archives; never scan a storage tree."""
-    result = {}
+def source_entries(root, card):
+    """List explicitly archived source files without hashing their contents."""
+    result = []
     for manifest_path in card['metadata']['archive_manifests']:
         manifest_file = _source_path(root, manifest_path)
         manifest = json_read(manifest_file)
@@ -60,10 +60,21 @@ def source_files(root, card):
             entries.append({'path': (manifest_file.parent / 'page.html').relative_to(root).as_posix()})
         for entry in entries:
             path = _source_path(root, entry['path'])
-            actual = file_sha256(path)
-            if entry.get('sha256') and entry['sha256'] != actual:
-                raise ValueError('Archived source checksum mismatch: ' + entry['path'])
-            result[path.relative_to(root).as_posix()] = actual
+            result.append({'path': path.relative_to(Path(root).resolve()).as_posix(),
+                           'name': path.name, 'sha256': entry.get('sha256')})
+    return result
+
+
+def source_files(root, card):
+    """Only files explicitly belonging to reviewed archives; never scan a storage tree."""
+    result = {}
+    for entry in source_entries(root, card):
+        source_path = entry['path']
+        path = _source_path(root, source_path)
+        actual = file_sha256(path)
+        if entry.get('sha256') and entry['sha256'] != actual:
+            raise ValueError('Archived source checksum mismatch: ' + source_path)
+        result[source_path] = actual
     return result
 
 
