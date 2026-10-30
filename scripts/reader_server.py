@@ -131,6 +131,8 @@ def make_server(root, port=8763):
                 media_type = mimetypes.guess_type(source['name'])[0] or 'application/octet-stream'
                 if not (media_type.startswith(('image/', 'video/', 'audio/', 'text/')) or media_type == 'application/pdf'):
                     media_type = 'application/octet-stream'
+                if source['name'].lower().endswith(('.md', '.markdown')):
+                    media_type = 'text/markdown; charset=utf-8'
                 self.send_header('Content-Type', media_type)
                 self.send_header('Content-Length', str(source['size']))
                 self.send_header('Cache-Control', 'no-store')

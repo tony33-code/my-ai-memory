@@ -1764,6 +1764,101 @@ summary:focus-visible {
   border-color: #627e6b;
   font-size: 12px;
 }
+.archive-source-group {
+  margin: 10px 0 18px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  overflow: hidden;
+}
+.archive-source-group > summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+.archive-source-group > summary::-webkit-details-marker {
+  display: none;
+}
+.archive-source-count {
+  margin-left: auto;
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel2);
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 500;
+}
+.archive-source-group > summary::after {
+  content: "+";
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--line-accent);
+  border-radius: 50%;
+  color: var(--accent);
+  font-size: 14px;
+  line-height: 16px;
+  text-align: center;
+}
+.archive-source-group[open] > summary {
+  border-bottom: 1px solid var(--line);
+}
+.archive-source-group[open] > summary::after {
+  content: "−";
+}
+.archive-source-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  max-height: 280px;
+  padding: 10px;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-accent) transparent;
+}
+.archive-source-list .archive-source-link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 7px 8px;
+  border-color: var(--line);
+  border-radius: 7px;
+  background: var(--panel2);
+  color: var(--muted);
+  font-size: 11px;
+  text-decoration: none;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease;
+}
+.archive-source-list .archive-source-link:hover {
+  border-color: var(--line-accent);
+  background: var(--panel-hover);
+  color: var(--text);
+}
+.archive-source-kind {
+  flex: 0 0 32px;
+  padding: 3px 2px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: #26362c;
+  color: #c6dece;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-align: center;
+}
+.archive-source-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .section-list {
   margin-top: 30px;
 }
@@ -1880,6 +1975,10 @@ body.global-graph-active .reader-brand {
     width: 100%;
     max-height: none;
     padding: 24px 20px;
+  }
+  .archive-source-list {
+    grid-template-columns: minmax(0, 1fr);
+    max-height: 240px;
   }
   .mobile-list-return {
     display: inline-block;

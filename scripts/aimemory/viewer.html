@@ -326,7 +326,18 @@
       for(const value of values){const a=safeLink(value);if(a)list.append(a)}if(list.childNodes.length)target.append(list);
     }
     function addArchiveLink(target,card){
-      if(readOnly){for(const source of card.sources||[]){const link=document.createElement('a');link.className='archive-link';link.href='/api/v1/sources/'+encodeURIComponent(source.id);link.textContent=source.name;link.target='_blank';link.rel='noopener noreferrer';target.append(link)}return;}
+      if(readOnly){
+        const sources=Array.isArray(card.sources)?card.sources:[];if(!sources.length)return;
+        const group=document.createElement('details');group.className='archive-source-group';group.open=sources.length<=4;
+        const summary=document.createElement('summary'),label=document.createElement('span'),count=document.createElement('span');label.textContent='归档文件';count.className='archive-source-count';count.textContent=`${sources.length} 个`;summary.append(label,count);group.append(summary);
+        const list=document.createElement('div');list.className='archive-source-list';
+        for(const source of sources){
+          const sourceName=String(source.name||'来源文件'),link=document.createElement('a');link.className='archive-link archive-source-link';link.href='/api/v1/sources/'+encodeURIComponent(source.id);link.title=sourceName;link.target='_blank';link.rel='noopener noreferrer';
+          const kind=document.createElement('span');kind.className='archive-source-kind';kind.textContent=(sourceName.match(/\.([^.]+)$/)?.[1]||'FILE').toUpperCase().slice(0,4);
+          const name=document.createElement('span');name.className='archive-source-name';name.textContent=sourceName;link.append(kind,name);list.append(link);
+        }
+        group.append(list);target.append(group);return;
+      }
       if(!managementApiAvailable||!Array.isArray(card.archived_posts)||!card.archived_posts.length)return;
       const heading=document.createElement('h3');heading.textContent='本地原帖归档';target.append(heading);
       const link=document.createElement('a');link.className='archive-link';link.href=`/archive/${card.path.split('/').map(encodeURIComponent).join('/')}`;
