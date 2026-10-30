@@ -1,6 +1,6 @@
-# 独立阅读端：首阶段使用说明
+# 阅读快照与只读 API：首阶段使用说明
 
-当前分支实现 P1 的本机只读入口与阅读快照。现有 `start.cmd`、`scripts/mcp_server.py` 和删除/恢复管理入口继续作为生产工作流使用。本阶段没有实现远端生产权、跨机删除记录和自动版本分发；不能据此将两台设备同时开始生产。
+当前分支实现 P1 的本机只读快照与 API。浏览器只有一个入口：`start.cmd` 启动的 `http://127.0.0.1:8762`，同时提供知识阅览、删除、回收站、恢复和清理。8763 服务仅保留只读快照 API/MCP；本机打开它的根路径会跳转到 8762，远程请求不会得到第二套网页或生产管理接口。本阶段没有实现远端生产权、跨机删除记录和自动版本分发；不能据此将两台设备同时开始生产。
 
 ## 准备阅读副本
 
@@ -23,15 +23,15 @@
 .\.venv\Scripts\python.exe scripts/memory.py reader start
 ```
 
-也可以双击根目录 `reader.cmd`，浏览器打开 `http://127.0.0.1:8763`。程序前台运行，Ctrl+C 停止；不自动打开浏览器、不拉取 Git、不下载模型或恢复归档。首次 Python 环境安装仍通过已有 `scripts/setup.ps1` 完成。
+也可以双击根目录 `reader.cmd`，启动 `http://127.0.0.1:8763` 的只读快照 API。若在本机浏览器访问该服务根路径，会跳转到统一管理阅览页 `http://127.0.0.1:8762`；先运行 `start.cmd` 才能使用删除和回收站。`reader.cmd` 程序前台运行，Ctrl+C 停止；不自动打开浏览器、不拉取 Git、不下载模型或恢复归档。首次 Python 环境安装仍通过已有 `scripts/setup.ps1` 完成。
 
 浏览与本地文本筛选不需要 LightRAG 在线。语义查询需要已启动的 LightRAG/Ollama，且索引处于 processed、卡片路径和 SHA 集合与阅读快照完全一致。查询会携带预期 revision；适配层在同一锁内执行版本检查、查询与来源映射。索引不匹配、查询过程中切换版本或生成禁用标志不正确时拒绝返回结果，不会悄悄建索引。
 
-浏览页不提供删除和回收站按钮。HTTP 服务没有修改卡片、回收站、队列或关闭其他服务的接口；原文只允许通过快照声明的 source_id 读取。归档 HTML 使用 sandbox CSP，与阅读站点的脚本权限隔离。
+8763 的 HTTP 服务不提供修改卡片、回收站、队列或关闭其他服务的接口；原文只允许通过快照声明的 source_id 读取。删除、恢复和清理只由 8762 的本机生产管理服务执行，并沿用现有校验、二次确认、事务队列和索引核验。归档 HTML 使用 sandbox CSP，与阅览站点的脚本权限隔离。
 
 ## 通过 Tailscale 私有访问
 
-默认仍只监听 `127.0.0.1:8763`。需要远程访问时，使用 Tailscale Serve 作为 HTTPS 反向代理，不要改成监听 `0.0.0.0`，也不要使用会公开到互联网的 Funnel。服务读取 `storage/runtime/reader-access.json`，只接受其中指定的 `serve_host` 和 `allowed_users`；这份配置是本机文件，不进入 Git 或状态同步目录。请求还必须经过本机 loopback 代理并携带 Tailscale Serve 注入的 `Tailscale-User-Login` 身份头；外部 POST 请求必须带匹配的 HTTPS Origin。
+只读 API 默认监听 `127.0.0.1:8763`。需要远程访问 API 时，使用 Tailscale Serve 作为 HTTPS 反向代理，不要改成监听 `0.0.0.0`，也不要使用会公开到互联网的 Funnel。服务读取 `storage/runtime/reader-access.json`，只接受其中指定的 `serve_host` 和 `allowed_users`；这份配置是本机文件，不进入 Git 或状态同步目录。请求还必须经过本机 loopback 代理并携带 Tailscale Serve 注入的 `Tailscale-User-Login` 身份头；外部 POST 请求必须带匹配的 HTTPS Origin。
 
 配置内容示例：
 
@@ -43,7 +43,7 @@
 }
 ```
 
-先启动本机阅读服务，再运行 `tailscale serve --bg 8763`，按输出中的 HTTPS MagicDNS 地址访问，并用 `tailscale serve status` 查看代理状态。Tailscale 访问策略仍应限制到可信设备；应用身份白名单作为第二道限制。普通 `http://100.x.y.z:8763` 不开放。浏览器/附件内容对获准用户可见，已读状态可写；资料管理接口仍不存在。
+先启动本机只读 API，再运行 `tailscale serve --bg 8763`，按输出中的 HTTPS MagicDNS 地址访问 API，并用 `tailscale serve status` 查看代理状态。Tailscale 访问策略仍应限制到可信设备；应用身份白名单作为第二道限制。普通 `http://100.x.y.z:8763` 不开放。阅览网页和删除管理仍只由本机 8762 服务提供，不经远程 API 代理开放。
 
 ## 只读 API
 

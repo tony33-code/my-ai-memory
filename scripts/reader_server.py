@@ -1,4 +1,4 @@
-"""Loopback-only browsing/API server. No production tools or queue worker are loaded."""
+"""Loopback-only read API for the prepared snapshot; the browser UI is served by the producer viewer."""
 from __future__ import annotations
 
 import argparse
@@ -10,7 +10,6 @@ from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from aimemory.graph import render_graph
 from aimemory.reader import Snapshot, SnapshotUnavailable, status
 from aimemory import reading_state, state_manager
 
@@ -83,8 +82,20 @@ def make_server(root, port=8763):
             if self.command == 'POST' and parsed.path not in ('/api/v1/search', '/api/v1/reading-state'):
                 self.send(405, {'error': 'Reader exposes no management or shutdown operations'})
                 return
-            snapshot = Snapshot(root)
             path = unquote(parsed.path)
+            if self.command == 'GET' and path in ('/', '/index.html'):
+                local_hosts = (f'127.0.0.1:{self.server.server_port}', f'localhost:{self.server.server_port}')
+                host = self.headers.get('Host', '').lower().rstrip('.')
+                if self.client_address[0] == '127.0.0.1' and host in local_hosts:
+                    self.send_response(302)
+                    self.send_header('Location', 'http://127.0.0.1:8762/')
+                    self.send_header('Cache-Control', 'no-store')
+                    self.send_header('Content-Length', '0')
+                    self.end_headers()
+                else:
+                    self.send(404, {'error': 'The browser viewer is available locally at http://127.0.0.1:8762; this endpoint exposes read-only APIs.'})
+                return
+            snapshot = Snapshot(root)
             if path == '/api/v1/reading-state':
                 reading_state.http_request(self, root, {c['id'] for c in snapshot.data['cards']}, self.send)
                 return
@@ -99,8 +110,6 @@ def make_server(root, port=8763):
                 if not isinstance(payload, dict) or set(payload) - {'query', 'high_level_keywords', 'low_level_keywords', 'top_k'}:
                     raise ValueError('Unsupported search fields')
                 self.send(200, snapshot.search(**payload))
-            elif path in ('/', '/index.html'):
-                self.send(200, render_graph(snapshot.data).encode('utf-8'), 'text/html; charset=utf-8')
             elif path == '/api/v1/cards':
                 params = parse_qs(parsed.query)
                 query = params.get('q', [''])[0]
@@ -172,7 +181,7 @@ def make_server(root, port=8763):
 
 def main(root=None, port=8763):
     server = make_server(root or Path(__file__).resolve().parents[1], port)
-    print(f'Read-only knowledge viewer: http://127.0.0.1:{server.server_port}', flush=True)
+    print(f'Read-only knowledge API: http://127.0.0.1:{server.server_port}; browser viewer: http://127.0.0.1:8762/ (start.cmd)', flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
