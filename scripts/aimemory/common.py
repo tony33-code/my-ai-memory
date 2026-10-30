@@ -14,6 +14,7 @@ from urllib.parse import urlsplit
 import yaml
 
 CATEGORIES = ("robotics", "llm", "papers", "tools")
+TEXT_SUFFIXES = {".html", ".json", ".md", ".txt", ".yaml", ".yml"}
 
 
 def now():
@@ -79,6 +80,33 @@ def inside(root, path):
 
 def relative(root, path):
     return inside(root, path).relative_to(Path(root).resolve()).as_posix()
+
+
+def contains_reference(folder, references):
+    """Search snapshot text files for exact canonical paths without loading large files."""
+    root = Path(folder)
+    needles = set()
+    for value in references:
+        if isinstance(value, str) and value:
+            needles.add(value.encode("utf-8"))
+            needles.add(value.replace("/", "\\/").encode("utf-8"))
+    if not needles or not root.exists():
+        return False
+    maximum = max(map(len, needles))
+    files = [root] if root.is_file() else root.rglob("*")
+    for path in files:
+        if path.is_symlink():
+            raise ValueError("Snapshot contains a symlink: " + str(path))
+        if not path.is_file() or path.suffix.lower() not in TEXT_SUFFIXES:
+            continue
+        tail = b""
+        with path.open("rb") as stream:
+            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                data = tail + chunk
+                if any(needle in data for needle in needles):
+                    return True
+                tail = data[-maximum + 1:] if maximum > 1 else b""
+    return False
 
 
 def document(path):

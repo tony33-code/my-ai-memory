@@ -1405,6 +1405,7 @@ body.global-graph-active header h1 {
 :root {
   color-scheme: dark;
   --accent: #b4d5be;
+  --focus: #8ea992;
   --line-accent: #687f6f;
   --panel-hover: #2b3b30;
   --panel-selected: #304638;
@@ -1544,8 +1545,8 @@ a:focus-visible,
 input:focus-visible,
 select:focus-visible,
 summary:focus-visible {
-  outline: 2px solid #c4e4cd;
-  outline-offset: 4px;
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }
 .library-layout {
   max-width: 1760px;
@@ -1791,16 +1792,31 @@ summary:focus-visible {
   border: 1px solid #35493c;
   padding: 14px;
 }
-.section-body table {
-  display: block;
-  overflow-x: auto;
+.section-body .table-scroll {
   max-width: 100%;
+  margin: 12px 0 18px;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.section-body table {
+  width: max-content;
+  min-width: 100%;
   border-collapse: collapse;
 }
 .section-body th,
 .section-body td {
   border: 1px solid var(--line);
   padding: 8px 10px;
+  vertical-align: top;
+}
+.section-body th {
+  background: var(--panel2);
+  color: var(--text);
+  white-space: nowrap;
+}
+.section-body td {
+  overflow-wrap: anywhere;
 }
 body.global-graph-active .reader-brand {
   margin-bottom: 0;
@@ -1918,8 +1934,12 @@ button:disabled {
 }
 .toolbar input:focus,
 .toolbar select:focus {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-wash);
+  border-color: var(--focus);
+  box-shadow: none;
+}
+.toolbar input:focus-visible,
+.toolbar select:focus-visible {
+  outline: none;
 }
 .knowledge-card {
   transition:

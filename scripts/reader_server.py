@@ -1,0 +1,187 @@
+"""Loopback-only browsing/API server. No production tools or queue worker are loaded."""
+from __future__ import annotations
+
+import argparse
+import json
+import mimetypes
+import re
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.error import HTTPError, URLError
+from urllib.parse import parse_qs, unquote, urlsplit
+
+from aimemory.graph import render_graph
+from aimemory.reader import Snapshot, SnapshotUnavailable, status
+from aimemory import reading_state, state_manager
+
+
+def tailscale_access(root):
+    path = Path(root) / 'storage/runtime/reader-access.json'
+    try:
+        if path.is_symlink() or not path.is_file():
+            return None
+        value = json.loads(path.read_text(encoding='utf-8'))
+        if not isinstance(value, dict):
+            return None
+        host, users = value.get('serve_host'), value.get('allowed_users')
+        if (set(value) != {'schema_version', 'serve_host', 'allowed_users'} or value.get('schema_version') != 1 or
+                not isinstance(host, str) or not re.fullmatch(r'[a-z0-9.-]+\.ts\.net', host) or
+                not isinstance(users, list) or not users or
+                any(not isinstance(user, str) or not re.fullmatch(r'[^\s@]+@[^\s@]+', user) for user in users)):
+            return None
+        return host, frozenset(user.lower() for user in users)
+    except (OSError, ValueError, TypeError):
+        return None
+
+
+def make_server(root, port=8763):
+    root = Path(root).resolve()
+    serve_access = tailscale_access(root)
+
+    class ReaderHandler(BaseHTTPRequestHandler):
+        server_version = 'MyAIMemoryReader/1.0'
+
+        def send(self, code, body, content_type='application/json; charset=utf-8', sandbox=False):
+            if not isinstance(body, bytes):
+                body = json.dumps(body, ensure_ascii=False, default=str).encode('utf-8')
+            self.send_response(code)
+            self.send_header('Content-Type', content_type)
+            self.send_header('Content-Length', str(len(body)))
+            self.send_header('Cache-Control', 'no-store')
+            self.send_header('X-Content-Type-Options', 'nosniff')
+            self.send_header('Referrer-Policy', 'no-referrer')
+            if sandbox:
+                self.send_header('Content-Security-Policy', "sandbox; default-src 'none'; style-src 'unsafe-inline'")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def allowed(self):
+            port = self.server.server_port
+            hosts = (f'127.0.0.1:{port}', f'localhost:{port}')
+            host = self.headers.get('Host', '').lower().rstrip('.')
+            origin = self.headers.get('Origin')
+            if (self.client_address[0] == '127.0.0.1' and host in hosts and
+                    origin in (None, *(f'http://{item}' for item in hosts))):
+                return True
+            if serve_access and self.client_address[0] == '127.0.0.1':
+                serve_host, allowed_users = serve_access
+                identity = self.headers.get('Tailscale-User-Login', '').strip().lower()
+                origin_ok = origin == f'https://{serve_host}' or (self.command in ('GET', 'HEAD') and origin is None)
+                if (host in (serve_host, f'{serve_host}:443') and identity in allowed_users and origin_ok):
+                    return True
+            self.send(403, {'error': 'Local access or an authorized Tailscale Serve identity is required'})
+            return False
+
+        def dispatch(self):
+            parsed = urlsplit(self.path)
+            if self.command == 'GET' and parsed.path == '/api/v1/state':
+                self.send(200, state_manager.overview(root, consumer=True))
+                return
+            if self.command == 'GET' and parsed.path in ('/api/health', '/api/v1/status'):
+                self.send(200, status(root))
+                return
+            if self.command == 'POST' and parsed.path not in ('/api/v1/search', '/api/v1/reading-state'):
+                self.send(405, {'error': 'Reader exposes no management or shutdown operations'})
+                return
+            snapshot = Snapshot(root)
+            path = unquote(parsed.path)
+            if path == '/api/v1/reading-state':
+                reading_state.http_request(self, root, {c['id'] for c in snapshot.data['cards']}, self.send)
+                return
+            if self.command == 'POST':
+                if self.headers.get_content_type() != 'application/json':
+                    self.send(415, {'error': 'JSON required'})
+                    return
+                length = int(self.headers.get('Content-Length', '0'))
+                if not 0 < length <= 32768:
+                    raise ValueError('Search body is empty or too large')
+                payload = json.loads(self.rfile.read(length))
+                if not isinstance(payload, dict) or set(payload) - {'query', 'high_level_keywords', 'low_level_keywords', 'top_k'}:
+                    raise ValueError('Unsupported search fields')
+                self.send(200, snapshot.search(**payload))
+            elif path in ('/', '/index.html'):
+                self.send(200, render_graph(snapshot.data).encode('utf-8'), 'text/html; charset=utf-8')
+            elif path == '/api/v1/cards':
+                params = parse_qs(parsed.query)
+                query = params.get('q', [''])[0]
+                if len(query) > 2000:
+                    raise ValueError('Query is too long')
+                category = params.get('category', [''])[0]
+                page, size = int(params.get('page', ['1'])[0]), int(params.get('page_size', ['20'])[0])
+                if page < 1 or not 1 <= size <= 100:
+                    raise ValueError('Invalid pagination')
+                cards = [c for c in snapshot.data['cards'] if
+                         (not category or c['path'].split('/')[0] == category) and
+                         query.casefold() in (c['text'] + c['path']).casefold()]
+                self.send(200, {'snapshot_id': snapshot.id, 'total': len(cards), 'page': page,
+                                'cards': cards[(page - 1) * size:page * size]})
+            elif path.startswith('/api/v1/cards/'):
+                self.send(200, {'snapshot_id': snapshot.id, 'card': snapshot.card(path[len('/api/v1/cards/'):])})
+            elif path == '/api/v1/graph':
+                self.send(200, {'snapshot_id': snapshot.id, 'nodes': snapshot.data['nodes'],
+                                'edges': snapshot.data['edges']})
+            elif path.startswith('/source/'):
+                card_path = path[len('/source/'):]
+                if card_path not in snapshot.documents:
+                    raise KeyError(card_path)
+                self.send(200, snapshot.file('cards/' + card_path).read_bytes(), 'text/markdown; charset=utf-8')
+            elif path.startswith('/api/v1/sources/'):
+                target, source = snapshot.source(path[len('/api/v1/sources/'):])
+                self.send_response(200)
+                media_type = mimetypes.guess_type(source['name'])[0] or 'application/octet-stream'
+                if not (media_type.startswith(('image/', 'video/', 'audio/', 'text/')) or media_type == 'application/pdf'):
+                    media_type = 'application/octet-stream'
+                self.send_header('Content-Type', media_type)
+                self.send_header('Content-Length', str(source['size']))
+                self.send_header('Cache-Control', 'no-store')
+                self.send_header('X-Content-Type-Options', 'nosniff')
+                # Archived HTML/other active content must not inherit the reader's origin privileges.
+                self.send_header('Content-Security-Policy', "sandbox; default-src 'none'; style-src 'unsafe-inline'")
+                self.end_headers()
+                with target.open('rb') as stream:
+                    for chunk in iter(lambda: stream.read(1024 * 1024), b''):
+                        self.wfile.write(chunk)
+            else:
+                self.send(404, {'error': 'Not found'})
+
+        def handle_request(self):
+            if not self.allowed():
+                return
+            try:
+                self.dispatch()
+            except SnapshotUnavailable as error:
+                self.send(503, {'error': str(error), 'status': 'reader_unavailable'})
+            except HTTPError as error:
+                self.send(503, {'error': 'LightRAG rejected the query', 'upstream_status': error.code})
+            except (URLError, TimeoutError):
+                self.send(503, {'error': 'LightRAG unavailable; browsing does not require it'})
+            except KeyError:
+                self.send(404, {'error': 'Not found'})
+            except (ValueError, TypeError):
+                self.send(400, {'error': 'Invalid request'})
+            except OSError:
+                self.send(503, {'error': 'Reader files unavailable'})
+
+        do_GET = handle_request
+        do_POST = handle_request
+
+    return ThreadingHTTPServer(('127.0.0.1', port), ReaderHandler)
+
+
+def main(root=None, port=8763):
+    server = make_server(root or Path(__file__).resolve().parents[1], port)
+    print(f'Read-only knowledge viewer: http://127.0.0.1:{server.server_port}', flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--root', type=Path, default=Path(__file__).resolve().parents[1])
+    parser.add_argument('--port', type=int, default=8763)
+    args = parser.parse_args()
+    main(args.root, args.port)

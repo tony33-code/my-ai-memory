@@ -49,6 +49,12 @@ Codex 负责阅读、判断和调度免费开源工具。GitHub 必须保存代�
 
 双机交替整理、增改删同步和 Agent 只读访问的拟实施方案见 [生产与阅读分离开发设计](docs/producer-reader-refactor-design.md)。该文档是开发规格，尚未实现或完成双机验收。
 
+重构分支已提供第一阶段的本机只读入口：先显式运行 `scripts/memory.py reader prepare`，再运行 `reader.cmd`，打开 `http://127.0.0.1:8763`。它不自动整理 Inbox、恢复归档或建立索引；使用范围和当前限制见 [独立阅读端说明](docs/reader-startup.md)。双机生产权与自动同步尚未实现。
+
+已读/未读使用网页与 Agent 共用的服务端个人状态，与生命周期共用统一事件，按 UTC 时间戳取最新，支持持久补发和各机应用确认；旧 localStorage 可手动导入。接入方式与同步范围见 [阅读状态同步](docs/reading-state-sync.md)。跨设备传输仍需配置或手动导入/导出。
+
+已读、生命周期、采集、内容版本、来源和设备执行状态的代码清点与统一目标规范见 [双机统一状态管理](docs/unified-state-management.md)。已接入统一事件、阅读兼容和生命周期事务；`memory.py state status` / `GET /api/v1/state` 提供统一查询，内容文件继续由原 Git/归档流程同步。共享生产权和完整 release 发布仍待实现。
+
 常用入口：
 
 ```powershell

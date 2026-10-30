@@ -17,6 +17,7 @@
       <select id="source-filter" aria-label="按来源筛选"><option value="">全部来源</option></select>
       <select id="read-filter" aria-label="按阅读状态筛选"><option value="">阅读状态：全部</option><option value="unread">未读</option><option value="read">已读</option></select>
       <button id="trash-open" class="trash-open" type="button">回收站</button>
+      <button id="import-reading" type="button" hidden>导入旧已读记录</button><span id="reading-status" role="status" aria-live="polite">阅读状态加载中</span>
       <span id="stats" class="stats"></span>
     </div>
     <nav class="tabs" aria-label="知识视图">
@@ -102,8 +103,36 @@
     const ns='http://www.w3.org/2000/svg';
     const byPath=new Map(data.cards.map(card=>[card.path,card]));
     const readStorageKey='my-ai-memory:read-cards:v1';
-    const readPaths=(()=>{try{const stored=JSON.parse(localStorage.getItem(readStorageKey)||'[]');return new Set(Array.isArray(stored)?stored.filter(path=>byPath.has(path)):[])}catch{return new Set()}})();
-    const isRead=card=>readPaths.has(typeof card==='string'?card:card.path);
+    let readingStates=new Map(),readingReady=false,readingBusy=false,readingLoading=false;
+    const legacyReadPaths=(()=>{try{const stored=JSON.parse(localStorage.getItem(readStorageKey)||'[]');return Array.isArray(stored)?stored.filter(path=>byPath.has(path)):[]}catch{return []}})();
+    const stateOf=card=>readingStates.get((typeof card==='string'?byPath.get(card):card)?.id);
+    const legacyPending=card=>legacyReadPaths.includes(typeof card==='string'?card:card.path)&&!stateOf(card)?.has_history;
+    const pendingLegacyCount=()=>data.cards.filter(legacyPending).length;
+    const isRead=card=>stateOf(card)?.has_history?stateOf(card).is_read===true:legacyPending(card);
+    const readLabel=card=>legacyPending(card)?'已读（本机旧记录，待迁移）':!readingReady?'状态不可用':stateOf(card)?.sync_pending?'同步待完成':isRead(card)?'已读':'未读';
+    const matchesRead=(card,filter)=>!filter||(filter==='read'?isRead(card):readingReady&&stateOf(card)?.is_read===false&&!legacyPending(card));
+    function refreshReadingViews(){const panel=document.querySelector('#card-detail'),scroll=panel.scrollTop;document.querySelector('#import-reading').disabled=!readingReady||readingBusy;renderLibrary();renderGraphOverview();if(graphMode==='local'&&graphCardPath)drawLocalGraph();else if(selectedCard)renderDetail(selectedCard);panel.scrollTop=scroll}
+    async function loadReadingStates(){
+      if(readingLoading)return;readingLoading=true;
+      try{const response=await fetch('/api/v1/reading-state',{cache:'no-store',signal:AbortSignal.timeout(10000)});const result=await response.json();if(!response.ok)throw Error(result.error||'读取失败');
+        const changed=!readingReady||JSON.stringify([...readingStates.values()])!==JSON.stringify(result.states);readingStates=new Map(result.states.map(state=>[state.card_id,state]));readingReady=true;
+        document.querySelector('#reading-status').textContent=pendingLegacyCount()?`发现 ${pendingLegacyCount()} 条本机旧已读记录，请点击导入`:'阅读状态已连接';if(changed)refreshReadingViews();
+      }catch(error){readingReady=false;document.querySelector('#reading-status').textContent='阅读状态不可用，请恢复连接后重试';refreshReadingViews()}
+      finally{readingLoading=false}
+    }
+    async function writeReadingState(card,value){
+      if(!readingReady||readingBusy||!stateOf(card)||stateOf(card).sync_pending)return;
+      readingBusy=true;refreshReadingViews();
+      try{const response=await fetch('/api/v1/reading-state',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({card_id:card.id,is_read:value,expected_version:stateOf(card).version,request_id:crypto.randomUUID().replaceAll('-','')}),signal:AbortSignal.timeout(10000)});
+        const result=await response.json();if(!response.ok)throw Error(result.error||'保存失败');readingStates.set(card.id,result);document.querySelector('#reading-status').textContent='阅读状态已保存';return true;
+      }catch(error){await loadReadingStates();document.querySelector('#reading-status').textContent='保存未确认：'+error.message+'；请刷新状态后重试';return false}
+      finally{readingBusy=false;refreshReadingViews()}
+    }
+    async function importLegacyReading(){
+      if(readingBusy)return;await loadReadingStates();if(!readingReady)return;
+      let imported=0;for(const path of legacyReadPaths){const card=byPath.get(path),state=stateOf(card);if(!state||state.has_history)continue;if(await writeReadingState(card,true))imported++;else return}
+      document.querySelector('#reading-status').textContent=`已导入 ${imported} 条旧已读记录；已有服务端状态保留`;document.querySelector('#import-reading').hidden=pendingLegacyCount()===0;
+    }
     const titleOf=card=>((card.text.match(/^#\s+(.+)$/m)||[])[1]||card.path.split('/').pop().replace(/\.md$/,''));
     const metaOf=card=>card.metadata||{};
     const categoryOf=card=>card.path.split('/')[0];
@@ -130,7 +159,9 @@
     let primaryView="library";
     let deleteStartState=null;
     const routeRestoreKey='my-ai-memory:restore-view-after-delete:v1';
-    const managementApiAvailable=location.protocol==='http:'&&location.hostname==='127.0.0.1'&&location.port==='8762';
+    const readOnly=data.read_only===true;
+    const managementApiAvailable=!readOnly&&location.protocol==='http:'&&location.hostname==='127.0.0.1'&&location.port==='8762';
+    if(readOnly){document.querySelector('#trash-open').hidden=true;document.querySelector('.reader-caption').textContent='只读资料副本 · '+data.snapshot_id;}
 
     function captureViewState(){return {view:document.querySelector('#library-view').hidden?'graph':'library',graphMode,graphCardPath,selectedCardPath:selectedCard?.path||'',search:document.querySelector('#search').value,category:document.querySelector('#category-filter').value,subcategory:document.querySelector('#subcategory-filter').value,source:document.querySelector('#source-filter').value,read:document.querySelector('#read-filter').value,graphCategory:graphCategoryFilter.value,graphSubcategory:graphSubcategoryFilter.value,libraryScroll:document.querySelector('.library-list').scrollTop,graphScroll:document.querySelector('#graph-view').scrollTop}}
     function pushCurrentView(){viewHistory.push(captureViewState());if(viewHistory.length>30)viewHistory.shift()}
@@ -157,20 +188,43 @@
       while((match=pattern.exec(text))){parent.append(document.createTextNode(text.slice(last,match.index)));const link=safeLink(match[2],match[1]);if(link)parent.append(link);else parent.append(document.createTextNode(match[0]));last=pattern.lastIndex}
       parent.append(document.createTextNode(text.slice(last)));
     }
+    // shortcut: only basic pipe-table syntax is supported, replace this parser if full GFM table parsing is required.
+    function splitTableRow(line){
+      const value=line.trim(),cells=[];let cell='';
+      for(let i=0;i<value.length;i++){
+        if(value[i]==='\\'&&value[i+1]==='|'){cell+='|';i++;continue}
+        if(value[i]==='|'){if(i!==0)cells.push(cell.trim());cell='';continue}
+        cell+=value[i];
+      }
+      if(!value.endsWith('|'))cells.push(cell.trim());
+      return cells;
+    }
+    function tableAlignments(line){return splitTableRow(line).map(cell=>/^:?-{3,}:?$/.test(cell)?(cell.startsWith(':')&&cell.endsWith(':')?'center':cell.endsWith(':')?'right':'left'):'')}
     function renderMarkdown(target,source){
       const lines=(source||'').split(/\r?\n/);let paragraph=[],list=null,listType='',code=false,codeLines=[];
       const flushParagraph=()=>{if(!paragraph.length)return;const p=document.createElement('p');appendInline(p,paragraph.join(' '));target.append(p);paragraph=[]};
       const flushList=()=>{if(!list)return;target.append(list);list=null;listType=''};
       const flushCode=()=>{const pre=document.createElement('pre');pre.textContent=codeLines.join('\n');target.append(pre);codeLines=[]};
-      for(const line of lines){
+      for(let i=0;i<lines.length;i++){
+        const line=lines[i];
         if(/^\s*```/.test(line)){flushParagraph();flushList();if(code){flushCode();code=false}else code=true;continue}
         if(code){codeLines.push(line);continue}
+        if(line.includes('|')&&i+1<lines.length&&splitTableRow(lines[i+1]).length>0&&splitTableRow(lines[i+1]).every(cell=>/^:?-{3,}:?$/.test(cell))){
+          flushParagraph();flushList();const headers=splitTableRow(line),alignments=tableAlignments(lines[i+1]),wrapper=document.createElement('div'),table=document.createElement('table'),thead=document.createElement('thead'),headRow=document.createElement('tr'),tbody=document.createElement('tbody');
+          wrapper.className='table-scroll';wrapper.tabIndex=0;wrapper.setAttribute('role','region');wrapper.setAttribute('aria-label','可横向滚动的表格');table.className='markdown-table';
+          const appendRow=(row,cells,tag)=>{for(let column=0;column<headers.length;column++){const cell=document.createElement(tag);appendInline(cell,cells[column]||'');if(alignments[column])cell.style.textAlign=alignments[column];if(tag==='th')cell.scope='col';row.append(cell)}};
+          appendRow(headRow,headers,'th');thead.append(headRow);table.append(thead,tbody);
+          let rowIndex=i+2;
+          while(rowIndex<lines.length&&lines[rowIndex].includes('|')&&lines[rowIndex].trim()){
+            const cells=splitTableRow(lines[rowIndex]);if(!cells.length)break;cells.length=headers.length;while(cells.length<headers.length)cells.push('');const row=document.createElement('tr');appendRow(row,cells,'td');tbody.append(row);rowIndex++;
+          }
+          wrapper.append(table);target.append(wrapper);i=rowIndex-1;continue;
+        }
         const bullet=line.match(/^\s*[-*+]\s+(.+)/),number=line.match(/^\s*\d+[.)]\s+(.+)/);
         if(bullet||number){flushParagraph();const kind=bullet?'ul':'ol';if(!list||listType!==kind){flushList();list=document.createElement(kind);listType=kind}const li=document.createElement('li');appendInline(li,(bullet||number)[1]);list.append(li);continue}
         flushList();
         const subheading=line.match(/^\s*#{3,6}\s+(.+)/);if(subheading){flushParagraph();const h=document.createElement('h4');h.textContent=subheading[1];target.append(h);continue}
         if(/^\s*>/.test(line)){flushParagraph();const q=document.createElement('blockquote');appendInline(q,line.replace(/^\s*>\s?/,''));target.append(q);continue}
-        if(/^\s*\|/.test(line)){flushParagraph();const p=document.createElement('pre');p.textContent=line;target.append(p);continue}
         if(!line.trim()){flushParagraph();continue}
         paragraph.push(line.trim());
       }
@@ -207,7 +261,7 @@
     function requestDelete(card){if(!managementApiAvailable||activeTrashJob||pendingDeleteCard||queuedDeletePaths.has(card.path))return;pendingDeleteCard=card;const impact=relationImpactFor(card),dialog=document.querySelector('#delete-dialog'),confirm=document.querySelector('#delete-confirm'),cancel=document.querySelector('#delete-cancel'),close=document.querySelector('#delete-close'),banner=document.querySelector('#delete-progress-banner');document.querySelector('#delete-dialog-title').textContent='确认删除知识卡片';document.querySelector('#delete-dialog-name').textContent=`${titleOf(card)}（${card.path}）`;document.querySelector('#delete-dialog-impact').textContent=`将移除 ${impact.edges_removed} 条本卡关系和 ${impact.unique_entities_removed} 个仅由本卡引用的实体；${impact.shared_entities_retained} 个仍被其他卡片引用的实体会保留。`;setDeleteStatus('确认后将加入删除队列；每项依次更新本地图谱与 LightRAG 索引。');banner.hidden=deleteQueue.size===0;confirm.hidden=false;confirm.disabled=false;confirm.textContent='确认并排队';cancel.hidden=false;cancel.disabled=false;close.hidden=true;confirm.onclick=()=>{const selected=pendingDeleteCard;if(!selected||queuedDeletePaths.has(selected.path))return;pendingDeleteCard=null;if(!deleteStartState)deleteStartState=captureViewState();document.querySelector('#delete-dialog-title').textContent='删除队列';confirm.hidden=true;cancel.hidden=true;close.hidden=false;close.disabled=false;close.onclick=()=>dialog.close();banner.hidden=false;document.querySelector('#delete-progress-open').textContent='查看队列';document.querySelector('#delete-progress-open').onclick=()=>{if(!dialog.open)dialog.showModal()};submitDelete(selected)};cancel.onclick=()=>{pendingDeleteCard=null;dialog.close()};close.onclick=()=>dialog.close();dialog.oncancel=()=>{pendingDeleteCard=null};dialog.showModal()}
     function makeDeleteQueueItem(entry){const item=document.createElement('li'),name=document.createElement('span'),state=document.createElement('span');item.className='delete-queue-item';name.textContent=entry.title||entry.path;let label=({submitting:'提交中',queued:'排队中',moving:'移入回收站',indexing:'更新索引',rolling_back:'回滚中',completed:'完成',failed:'失败',recovery_required:'需要恢复',unknown:'状态待确认'}[entry.status]||entry.status||'等待处理');if(entry.queuePosition)label+=`（第 ${entry.queuePosition} 项）`;state.textContent=label;state.title=entry.message||entry.error||'';item.append(name,state);return item}
     function renderDeleteQueue(){const lists=[document.querySelector('#delete-queue-list'),document.querySelector('#delete-dialog-queue-list')],summary=document.querySelector('#delete-progress-summary'),entries=[...deleteQueue.values()];for(const list of lists){list.replaceChildren();list.hidden=!entries.length;for(const entry of entries)list.append(makeDeleteQueueItem(entry))}const active=entries.filter(entry=>!terminalDeleteStates.has(entry.status)).length;if(!activeTrashJob)summary.textContent=active?`删除队列：${active} 项处理中或等待中`:`删除队列：${entries.length} 项`}
-    function updateDeleteEntry(entry,job){entry.id=job.id||entry.id;entry.status=job.status||entry.status;entry.title=job.title||entry.title;entry.message=job.message||entry.message;entry.error=job.error||entry.error;entry.queuePosition=job.queue_position||null;if(entry.status==='completed'){deleteReloadNeeded=true;completedDeletePaths.add(entry.path);queuedDeletePaths.add(entry.path);readPaths.delete(entry.path);try{localStorage.setItem(readStorageKey,JSON.stringify([...readPaths]))}catch{}}else if(entry.status==='failed'){queuedDeletePaths.delete(entry.path)}}
+    function updateDeleteEntry(entry,job){entry.id=job.id||entry.id;entry.status=job.status||entry.status;entry.title=job.title||entry.title;entry.message=job.message||entry.message;entry.error=job.error||entry.error;entry.queuePosition=job.queue_position||null;if(entry.status==='completed'){deleteReloadNeeded=true;completedDeletePaths.add(entry.path);queuedDeletePaths.add(entry.path);}else if(entry.status==='failed'){queuedDeletePaths.delete(entry.path)}}
     async function refreshDeleteQueueFromServer(){if(!managementApiAvailable)return;try{const response=await fetch('/api/delete-queue',{cache:'no-store'});if(!response.ok)return;const payload=await response.json();for(const job of payload.jobs||[]){let entry=deleteQueue.get(job.path);if(!entry){entry={path:job.path,title:job.title||job.path,status:job.status};deleteQueue.set(job.path,entry)}updateDeleteEntry(entry,job);queuedDeletePaths.add(job.path)}if((payload.jobs||[]).length){document.querySelector('#delete-progress-banner').hidden=false;document.querySelector('#delete-progress-open').textContent='查看队列';document.querySelector('#delete-progress-open').onclick=openDeleteQueueDialog;setDeleteButtonsDisabled(false);renderDeleteQueue()}}catch{}}
     function scheduleDeletePoll(){if(deletePollTimer===null)deletePollTimer=setTimeout(pollDeleteQueue,1200)}
     async function pollDeleteQueue(){deletePollTimer=null;await refreshDeleteQueueFromServer();const active=[...deleteQueue.values()].filter(entry=>entry.id&&!terminalDeleteStates.has(entry.status));for(const entry of active){try{const response=await fetch(`/api/delete-status?id=${encodeURIComponent(entry.id)}`,{cache:'no-store'});if(response.ok)updateDeleteEntry(entry,await response.json())}catch{}}setDeleteButtonsDisabled(false);renderDeleteQueue();const waiting=[...deleteQueue.values()].some(entry=>!terminalDeleteStates.has(entry.status));if(waiting||deleteSubmissionPending){scheduleDeletePoll();return}maybeFinalizeDeleteQueue()}
@@ -242,21 +296,25 @@
     document.querySelector('#trash-next').addEventListener('click',()=>{trashPage++;renderTrashList()});
     window.addEventListener('hashchange',applyPageRoute);
     document.querySelector('#trash-empty').addEventListener('click',event=>{const button=event.currentTarget;if(button.disabled)return;if(button.dataset.armed!=='true'){button.dataset.armed='true';button.textContent='再次点击确认清空';document.querySelector('#trash-status').textContent='将永久清理全部回收站条目';return}submitTrashPurge('',true)});
-    function makeReadToggle(card){const read=isRead(card),button=document.createElement('button');button.type='button';button.className=`read-toggle${read?' is-read':''}`;button.textContent=read?'标为未读':'标为已读';button.setAttribute('aria-label',read?'当前已读，切换为未读':'当前未读，切换为已读');button.setAttribute('aria-pressed',String(read));button.addEventListener('click',()=>{if(readPaths.has(card.path))readPaths.delete(card.path);else readPaths.add(card.path);try{localStorage.setItem(readStorageKey,JSON.stringify([...readPaths]))}catch{}renderLibrary();renderGraphOverview();if(graphMode==='local'&&graphCardPath===card.path)drawLocalGraph();else if(selectedCard?.path===card.path)renderDetail(selectedCard)});return button}
+    function makeReadToggle(card){
+      const group=document.createElement('span'),state=stateOf(card);
+      const values=[!isRead(card)];
+      for(const value of values){const button=document.createElement('button');button.type='button';button.className=`read-toggle${isRead(card)?' is-read':''}`;button.textContent=(value?'标为已读':'标为未读');button.disabled=!readingReady||readingBusy||!state||state.sync_pending;button.setAttribute('aria-pressed',String(isRead(card)));button.onclick=()=>writeReadingState(card,value);group.append(button)}return group;
+    }
     const revealedCardPaths=new Set();
     const cardRevealObserver=new IntersectionObserver(entries=>{for(const entry of entries){if(entry.isIntersecting){entry.target.classList.remove('reveal-pending');revealedCardPaths.add(entry.target.dataset.cardPath);cardRevealObserver.unobserve(entry.target)}}},{threshold:.06});
     let readingFrame=0;
     function scheduleReadingProgress(){if(readingFrame)return;readingFrame=requestAnimationFrame(()=>{readingFrame=0;const panel=document.querySelector('#card-detail'),bar=panel.querySelector('.reading-progress');if(!bar)return;const desktop=matchMedia('(min-width:761px)').matches,total=desktop?panel.scrollHeight-panel.clientHeight:panel.offsetHeight-innerHeight,position=desktop?panel.scrollTop:-panel.getBoundingClientRect().top,progress=total>0?Math.max(0,Math.min(1,position/total)):0;panel.style.setProperty('--reading-progress',progress);bar.setAttribute('aria-valuenow',String(Math.round(progress*100)))})}
     function renderLibrary(){
       const query=document.querySelector('#search').value.trim().toLowerCase(),category=document.querySelector('#category-filter').value,subcategory=document.querySelector('#subcategory-filter').value,source=document.querySelector('#source-filter').value,readFilter=document.querySelector('#read-filter').value;
-      const cards=orderedCards.filter(card=>(!query||searchText(card).includes(query))&&(!category||categoryOf(card)===category)&&(!subcategory||subcategoryOf(card)===subcategory)&&(!source||metaOf(card).type===source)&&(!readFilter||(readFilter==='read')===isRead(card)));
+      const cards=orderedCards.filter(card=>(!query||searchText(card).includes(query))&&(!category||categoryOf(card)===category)&&(!subcategory||subcategoryOf(card)===subcategory)&&(!source||metaOf(card).type===source)&&matchesRead(card,readFilter));
       const grid=document.querySelector('#card-grid');cardRevealObserver.disconnect();grid.replaceChildren();document.querySelector('#result-count').textContent=`${cards.length} / ${data.cards.length} 篇`;
       document.querySelector('#stats').textContent=`${data.cards.length} 篇已入库 · ${data.nodes.length} 个实体 · ${data.edges.length} 条关系`;
       if(!cards.length){const empty=document.createElement('div');empty.className='empty';empty.textContent='没有符合条件的收藏。';grid.append(empty)}
       for(const card of cards){
         const meta=metaOf(card),button=document.createElement('button');button.type='button';button.className='knowledge-card'+(selectedCard?.path===card.path?' selected':'');button.setAttribute('aria-pressed',String(selectedCard?.path===card.path));button.dataset.cardPath=card.path;if(!revealedCardPaths.has(card.path)&&!matchMedia('(prefers-reduced-motion:reduce)').matches){button.classList.add('reveal-pending');cardRevealObserver.observe(button)}
         const top=document.createElement('div');top.className='card-top';const title=document.createElement('h3');title.className='card-title';title.textContent=titleOf(card);top.append(title);button.append(top);
-        const badges=document.createElement('div');badges.className='badges';badges.append(makeBadge(categoryName(categoryOf(card)),'category'));if(subcategoryOf(card))badges.append(makeBadge(subcategoryOf(card),'subcategory'));badges.append(makeBadge(typeName(meta.type),'source'),makeBadge(isRead(card)?'已读':'未读',isRead(card)?'read':'unread'));if(meta.created)badges.append(makeBadge(meta.created,'date'));button.append(badges);
+        const badges=document.createElement('div');badges.className='badges';badges.append(makeBadge(categoryName(categoryOf(card)),'category'));if(subcategoryOf(card))badges.append(makeBadge(subcategoryOf(card),'subcategory'));badges.append(makeBadge(typeName(meta.type),'source'),makeBadge(readLabel(card),isRead(card)?'read':'unread'));if(meta.created)badges.append(makeBadge(meta.created,'date'));button.append(badges);
         const summary=document.createElement('p');summary.className='card-summary';summary.textContent=meta.summary||'尚未填写摘要。';button.append(summary);
         const points=Array.isArray(meta.key_points)?meta.key_points:[];if(points.length){const ul=document.createElement('ul');ul.className='card-points';for(const point of points.slice(0,3)){const li=document.createElement('li');li.textContent=point;ul.append(li)}button.append(ul)}
         button.addEventListener('click',()=>{if(selectedCard?.path!==card.path)pushCurrentView();selectedCard=card;renderLibrary();renderDetail(card);if(matchMedia('(max-width:760px)').matches)document.querySelector('#card-detail').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth',block:'start'})});grid.append(button);
@@ -268,6 +326,7 @@
       for(const value of values){const a=safeLink(value);if(a)list.append(a)}if(list.childNodes.length)target.append(list);
     }
     function addArchiveLink(target,card){
+      if(readOnly){for(const source of card.sources||[]){const link=document.createElement('a');link.className='archive-link';link.href='/api/v1/sources/'+encodeURIComponent(source.id);link.textContent=source.name;link.target='_blank';link.rel='noopener noreferrer';target.append(link)}return;}
       if(!managementApiAvailable||!Array.isArray(card.archived_posts)||!card.archived_posts.length)return;
       const heading=document.createElement('h3');heading.textContent='本地原帖归档';target.append(heading);
       const link=document.createElement('a');link.className='archive-link';link.href=`/archive/${card.path.split('/').map(encodeURIComponent).join('/')}`;
@@ -276,8 +335,8 @@
     function renderDetail(card){
       const panel=document.querySelector('#card-detail');if(panel.dataset.cardPath!==card?.path){panel.scrollTop=0;panel.dataset.cardPath=card?.path||''}panel.replaceChildren();if(!card){const empty=document.createElement('p');empty.className='empty';empty.textContent='选择一张卡片查看摘要和证据。';panel.append(empty);return}
       const progress=document.createElement('div');progress.className='reading-progress';progress.setAttribute('role','progressbar');progress.setAttribute('aria-label','本卡片阅读进度');progress.setAttribute('aria-valuemin','0');progress.setAttribute('aria-valuemax','100');progress.setAttribute('aria-valuenow','0');progress.append(document.createElement('span'));panel.append(progress);const meta=metaOf(card),header=document.createElement('div');header.className='detail-header';const title=document.createElement('h2');title.textContent=titleOf(card);header.append(title);
-      const actions=document.createElement('div');actions.className='detail-actions';const listReturn=document.createElement('button');listReturn.type='button';listReturn.className='return-button mobile-list-return';listReturn.textContent='返回列表';listReturn.onclick=()=>document.querySelector('.library-list').scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});actions.append(listReturn,makeBackButton(),makeReadToggle(card));const open=document.createElement('a');open.href=managementApiAvailable?`/source/${card.path.split('/').map(encodeURIComponent).join('/')}`:`../../${card.path.split('/').map(encodeURIComponent).join('/')}`;open.textContent='打开 Markdown';open.target='_blank';open.rel='noopener noreferrer';open.className='file-link';actions.append(open,makeDeleteButton(card));header.append(actions);panel.append(header);
-      const badges=document.createElement('div');badges.className='badges';badges.append(makeBadge(categoryName(categoryOf(card)),'category'));if(subcategoryOf(card))badges.append(makeBadge(subcategoryOf(card),'subcategory'));badges.append(makeBadge(typeName(meta.type),'source'),makeBadge(meta.status==='processed'?'已入库':'待处理'),makeBadge(isRead(card)?'已读':'未读',isRead(card)?'read':'unread'));if(meta.created)badges.append(makeBadge(meta.created,'date'));panel.append(badges);
+      const actions=document.createElement('div');actions.className='detail-actions';const listReturn=document.createElement('button');listReturn.type='button';listReturn.className='return-button mobile-list-return';listReturn.textContent='返回列表';listReturn.onclick=()=>document.querySelector('.library-list').scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});actions.append(listReturn,makeReadToggle(card));const open=document.createElement('a');open.href=(readOnly||managementApiAvailable)?`/source/${card.path.split('/').map(encodeURIComponent).join('/')}`:`../../${card.path.split('/').map(encodeURIComponent).join('/')}`;open.textContent='打开 Markdown';open.target='_blank';open.rel='noopener noreferrer';open.className='file-link';actions.append(open);if(!readOnly)actions.append(makeDeleteButton(card));header.append(actions);panel.append(header);
+      const badges=document.createElement('div');badges.className='badges';badges.append(makeBadge(categoryName(categoryOf(card)),'category'));if(subcategoryOf(card))badges.append(makeBadge(subcategoryOf(card),'subcategory'));badges.append(makeBadge(typeName(meta.type),'source'),makeBadge(meta.status==='processed'?'已入库':'待处理'),makeBadge(readLabel(card),isRead(card)?'read':'unread'));if(meta.created)badges.append(makeBadge(meta.created,'date'));panel.append(badges);
       const summary=document.createElement('p');summary.className='detail-summary';summary.textContent=meta.summary||'这张卡片还没有摘要。';panel.append(summary);
       const points=Array.isArray(meta.key_points)?meta.key_points:[];if(points.length){const heading=document.createElement('h3');heading.textContent='核心要点';panel.append(heading);const ul=document.createElement('ul');ul.className='detail-points';for(const point of points){const li=document.createElement('li');li.textContent=point;ul.append(li)}panel.append(ul)}
       addLinkGroup(panel,'发现来源',meta.discovery_urls);addArchiveLink(panel,card);addLinkGroup(panel,'关联仓库',meta.repositories);
@@ -324,7 +383,7 @@
     }
     function renderGraphOverview(){
       graphOverview.replaceChildren();const query=document.querySelector('#search').value.trim().toLowerCase(),category=graphCategoryFilter.value,subcategory=graphSubcategoryFilter.value,readFilter=document.querySelector('#read-filter').value;
-      const cards=orderedCards.filter(card=>(!query||searchText(card).includes(query))&&(!category||categoryOf(card)===category)&&(!subcategory||subcategoryOf(card)===subcategory)&&(!readFilter||(readFilter==='read')===isRead(card)));
+      const cards=orderedCards.filter(card=>(!query||searchText(card).includes(query))&&(!category||categoryOf(card)===category)&&(!subcategory||subcategoryOf(card)===subcategory)&&matchesRead(card,readFilter));
       const visiblePaths=new Set(cards.map(card=>card.path));
       const metrics=document.createElement('div');metrics.className='graph-overview-metrics';
       const sharedCount=data.nodes.filter(node=>(node.cards||[]).length>1).length;
@@ -342,7 +401,7 @@
       if(!cards.length){const empty=document.createElement('div');empty.className='graph-empty';empty.textContent='没有符合搜索和分类条件的知识卡片。';graphOverview.append(empty)}
       for(const [key,groupCards] of [...groups].sort(([a],[b])=>compareCategories(a,b))){const section=document.createElement('section');section.className='graph-category-group';const head=document.createElement('div');head.className='graph-section-heading';const h=document.createElement('h3');h.textContent=categoryName(key);const count=document.createElement('span');count.textContent=`${groupCards.length} 张卡片`;head.append(h,count);section.append(head);
         const hasSubcategories=data.cards.some(card=>categoryOf(card)===key&&subcategoryOf(card));const subgroups=new Map();for(const card of groupCards){const sub=hasSubcategories?(subcategoryOf(card)||'未细分'):'__all__';if(!subgroups.has(sub))subgroups.set(sub,[]);subgroups.get(sub).push(card)}
-        for(const [sub,subCards] of [...subgroups].sort(([a],[b])=>a==='未细分'?1:b==='未细分'?-1:a.localeCompare(b,'zh-CN'))){const subgroup=document.createElement('div');if(sub!=='__all__'){subgroup.className='graph-subcategory-group';const subheading=document.createElement('h4');subheading.className='graph-subcategory-heading';subheading.textContent=`${sub} · ${subCards.length}`;subgroup.append(subheading)}const grid=document.createElement('div');grid.className='graph-card-grid';for(const card of subCards){const button=document.createElement('button');button.type='button';button.className='graph-card-button';const title=document.createElement('strong');title.textContent=titleOf(card);const read=document.createElement('span');read.className='graph-read-badge';read.textContent=isRead(card)?'已读':'未读';const summary=document.createElement('span');summary.className='graph-card-summary';summary.textContent=metaOf(card).summary||'暂无摘要';const nodeCount=data.nodes.filter(node=>(node.cards||[]).includes(card.path)).length,edgeCount=data.edges.filter(edge=>edge.card===card.path).length;const stats=document.createElement('span');stats.className='graph-card-stats';stats.textContent=`${nodeCount} 个实体 · ${edgeCount} 条关系`;button.append(title,read,summary,stats);button.addEventListener('click',()=>selectGraphCard(card.path));grid.append(button)}subgroup.append(grid);section.append(subgroup)}graphOverview.append(section)}
+        for(const [sub,subCards] of [...subgroups].sort(([a],[b])=>a==='未细分'?1:b==='未细分'?-1:a.localeCompare(b,'zh-CN'))){const subgroup=document.createElement('div');if(sub!=='__all__'){subgroup.className='graph-subcategory-group';const subheading=document.createElement('h4');subheading.className='graph-subcategory-heading';subheading.textContent=`${sub} · ${subCards.length}`;subgroup.append(subheading)}const grid=document.createElement('div');grid.className='graph-card-grid';for(const card of subCards){const button=document.createElement('button');button.type='button';button.className='graph-card-button';const title=document.createElement('strong');title.textContent=titleOf(card);const read=document.createElement('span');read.className='graph-read-badge';read.textContent=readLabel(card);const summary=document.createElement('span');summary.className='graph-card-summary';summary.textContent=metaOf(card).summary||'暂无摘要';const nodeCount=data.nodes.filter(node=>(node.cards||[]).includes(card.path)).length,edgeCount=data.edges.filter(edge=>edge.card===card.path).length;const stats=document.createElement('span');stats.className='graph-card-stats';stats.textContent=`${nodeCount} 个实体 · ${edgeCount} 条关系`;button.append(title,read,summary,stats);button.addEventListener('click',()=>selectGraphCard(card.path));grid.append(button)}subgroup.append(grid);section.append(subgroup)}graphOverview.append(section)}
     }
     function cardGraph(card){
       const edges=data.edges.filter(edge=>edge.card===card.path);
@@ -362,7 +421,7 @@
       const relHeading=document.createElement('h3');relHeading.textContent=node?`相关关系 · ${related.length}`:`本卡片关系 · ${edges.length}`;detail.append(relHeading);
       if(!related.length){const none=document.createElement('p');none.className='muted';none.textContent='暂无关联关系';detail.append(none)}
       for(const edge of related){const row=document.createElement('div');row.className='relation';const source=data.nodes.find(item=>item.id===edge.source),target=data.nodes.find(item=>item.id===edge.target);const sentence=document.createElement('div');const strong=document.createElement('strong');strong.textContent=source?.label||edge.source;sentence.append(strong,document.createTextNode(` → ${edge.relation} → `));const end=document.createElement('strong');end.textContent=target?.label||edge.target;sentence.append(end);const status=document.createElement('span');status.className='relation-status';status.textContent=`${statusName(edge.status)}`;sentence.append(status);row.append(sentence);const link=safeLink(edge.evidence,'查看证据');if(link){link.className='relation-evidence';row.append(link)}detail.append(row)}
-      const actions=document.createElement('div');actions.className='detail-actions';actions.append(makeBackButton(),makeReadToggle(card),makeDeleteButton(card));detail.append(actions);const cardButton=document.createElement('button');cardButton.type='button';cardButton.className='related-card';const cardTitle=document.createElement('strong');cardTitle.textContent='打开知识卡片';const cardSummary=document.createElement('span');cardSummary.textContent=titleOf(card);cardButton.append(cardTitle,cardSummary);cardButton.addEventListener('click',()=>openLibraryCard(card));detail.append(cardButton);
+      const actions=document.createElement('div');actions.className='detail-actions';actions.append(makeBackButton(),makeReadToggle(card));if(!readOnly)actions.append(makeDeleteButton(card));detail.append(actions);const cardButton=document.createElement('button');cardButton.type='button';cardButton.className='related-card';const cardTitle=document.createElement('strong');cardTitle.textContent='打开知识卡片';const cardSummary=document.createElement('span');cardSummary.textContent=titleOf(card);cardButton.append(cardTitle,cardSummary);cardButton.addEventListener('click',()=>openLibraryCard(card));detail.append(cardButton);
       for(const item of nodes){const button=document.createElement('button');button.type='button';button.className='graph-entity-chip'+(node?.id===item.id?' active':'');button.textContent=item.label;button.setAttribute('aria-pressed',String(node?.id===item.id));button.addEventListener('click',()=>{selectedNodeId=item.id;drawLocalGraph()});chips.append(button)}
     }
     function globalSvgEl(parent,tag,attrs){const element=document.createElementNS(ns,tag);for(const [key,value] of Object.entries(attrs))element.setAttribute(key,value);parent.append(element);return element}
@@ -483,6 +542,10 @@
     document.querySelector('#card-detail').addEventListener('toggle',scheduleReadingProgress,true);
     window.addEventListener('scroll',scheduleReadingProgress,{passive:true});window.addEventListener('resize',scheduleReadingProgress);
     fillFilters();fillGraphControls();renderLibrary();renderGraphOverview();
+    document.querySelector('#import-reading').hidden=legacyReadPaths.length===0;
+    document.querySelector('#import-reading').onclick=importLegacyReading;
+    loadReadingStates();setInterval(loadReadingStates,15000);window.addEventListener('focus',loadReadingStates);
+
     try{const saved=sessionStorage.getItem(routeRestoreKey);if(saved){sessionStorage.removeItem(routeRestoreKey);const route=JSON.parse(saved);viewHistory=Array.isArray(route.history)?route.history:[];restoreViewState(route.state)}}catch{}
     applyPageRoute();
     document.querySelector('#delete-progress-open').onclick=openDeleteQueueDialog;
