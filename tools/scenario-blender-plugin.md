@@ -6,12 +6,11 @@ record_kind: knowledge_card
 card_id: scenario-blender-plugin
 subcategory: 视觉设计与图片生成
 graph_include: true
-summary: Scenario Labs 的 Blender 插件将在线生成服务接入 Blender。README 标记为实验性，要求 Blender 5.0+、Scenario
-  账户、API 凭证和联网，生成会消耗 Creative Units；未本机验证。
+summary: "Scenario Labs 的 Blender 插件将在线生成服务接入 Blender。需要 Blender 5.0+、Scenario 账户、API 凭证和网络；生成会消耗 Creative Units，尚未本机验证。"
 key_points:
-- X 帖对应仓库核实为 scenario-labs/blender-plugin。
-- README 列出图像、视频、3D、PBR、音频和渲染等能力。
-- 项目为 GPL-3.0-or-later；开源插件不代表服务免费。
+- "提供图像、视频、3D、PBR 材质、音频和渲染等生成入口。"
+- "许可为 GPL-3.0-or-later；插件开源不代表在线服务免费。"
+- "X 帖对应的仓库为 scenario-labs/blender-plugin。"
 repositories:
 - https://github.com/scenario-labs/blender-plugin
 archive_manifests:
@@ -22,11 +21,19 @@ discovery_urls:
 
 # Scenario Blender Plugin
 
-## Overview
+## 项目要点
 
-Scenario Labs 发布的实验性 Blender 扩展，用于在 Blender 中调用 Scenario 在线生成服务。X 帖链接对应仓库已核实为 scenario-labs/blender-plugin。
+README 要求 Blender 5.0+、Scenario 账户、API key/secret 与互联网连接。列出的生成能力包括图像、视频、3D、PBR 材质、音频、渲染、blockout 和环境；生成消耗 Creative Units。项目声明 GPL-3.0-or-later。详见[固定 README](https://github.com/scenario-labs/blender-plugin/blob/ee672620bfad3870b0a1ce3d52be74437a4608ab/README.md)。
 
-## Source
+## 判断
+
+插件把在线生成流程接入 Blender，但功能依赖账户、网络和点数。开源代码不等于免费或离线生成。
+
+## 限制
+
+未安装插件或连接服务；输出质量、点数消耗和服务价格未测试。该插件被标记为实验性。
+
+## 来源
 
 - Repository: https://github.com/scenario-labs/blender-plugin
 - Discovery URL: https://x.com/scenario_gg/status/2110705230539006235?s=12
@@ -35,18 +42,6 @@ Scenario Labs 发布的实验性 Blender 扩展，用于在 Blender 中调用 Sc
 - README: https://github.com/scenario-labs/blender-plugin/blob/ee672620bfad3870b0a1ce3d52be74437a4608ab/README.md
 - Archive manifest: storage/repositories/scenario-labs/blender-plugin/versions/ee672620bfad3870b0a1ce3d52be74437a4608ab/manifest.json
 - Checked: 2026-10-19; manifest 标记 complete
-
-## Repository Description
-
-README 要求 Blender 5.0+、Scenario 账户、API key/secret 与互联网连接。列出的生成能力包括图像、视频、3D、PBR 材质、音频、渲染、blockout 和环境；生成消耗 Creative Units。README 声明 GPL-3.0-or-later。详见[固定 README](https://github.com/scenario-labs/blender-plugin/blob/ee672620bfad3870b0a1ce3d52be74437a4608ab/README.md)。
-
-## Analysis
-
-插件把在线生成流程接入 Blender，但功能依赖账户、网络和点数。开源代码不等于免费或离线生成。
-
-## Unknowns and Limits
-
-未安装插件或连接服务；输出质量、点数消耗和服务价格未测试。README 将项目标为实验性。
 
 ## Knowledge Graph
 

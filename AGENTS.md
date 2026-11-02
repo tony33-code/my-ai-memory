@@ -25,7 +25,8 @@
 
 - Inbox 采集脚本和 iOS 分享流程保持简单；正文抓取只在用户要求整理后执行。使用当前项目目录。
 - Codex 负责判断、核实、总结和调度，可调用免费开源工具：Git 保存代码，gallery-dl 读取 X，trafilatura 提取网页正文；复杂页面可由浏览器配合 SingleFile 保存后导入。工具输出仍需核对，不把下载成功等同于事实核实。
-- GitHub 优先使用归档 commit 的 README 总结定位、功能、安装、示例与限制；注明 README 自述。需要时再查实现。必须归档代码并记录 commit；`mirror.git` 大于 100 MB（100,000,000 字节）时只保留最新归档 commit 的浅快照，小于或等于该值时允许保留 Git 历史。移除历史前校验最新代码树、子模块和 LFS；未保存完整时不得宣称完整归档。
+- GitHub 优先使用固定 commit 的 README 和必要文档核实项目用途、功能与限制，直接提取读者需要的信息，不另写 README 总结；来源自述与独立验证分开标注，同一归因不在多个章节重复。需要时再查实现。必须归档代码并记录 commit；`mirror.git` 大于 100 MB（100,000,000 字节）时只保留最新归档 commit 的浅快照，小于或等于该值时允许保留 Git 历史。移除历史前校验最新代码树、子模块和 LFS；未保存完整时不得宣称完整归档。
+- 卡片摘要、要点和正文不能重复同一段信息；删除“README 总结”、导读、泛化价值评价和空的下一步清单。保留对判断有用的事实、来源、许可、限制与验证状态；具体写法见 `docs/content-workflow.md` 和 `templates/`。
 - 执行命令以 docs/content-workflow.md 为准：先 memory.py inbox 读取所有待处理条目，再 decide、archive、整理卡片、finish。无法确认目标或下载失败的条目继续留在 Inbox。
 - 实际内容在 storage/；正式 Markdown 在分类目录；LightRAG 管理可重建的向量、关系图、查询与可视化。只有 record_kind: knowledge_card、status: processed、graph_include: true 的卡片允许同步，原采集记录和源码不进入索引。
 - 优先使用 my_ai_memory MCP 工具。Codex 在当前会话中理解、总结、提取关系并回答；LightRAG 不调用生成模型，Ollama 仅运行免费的 BGE-M3 嵌入。不得读取或转用 Codex 登录令牌当作通用 API Key。用户要求整理并入库时可同步到本机 LightRAG；GitHub 提交/推送仍需明确要求。

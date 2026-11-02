@@ -5,7 +5,7 @@
 **Inbox 收链接 → Codex 通过 MCP 读取、下载、归档、整理 Markdown 和实体关系 → 免费本地嵌入 → LightRAG 存储与检索 → Codex 回查证据并回答。**
 
 - Inbox：手机分享流程和 capture.py 负责平铺保存 `inbox/*.md`。
-- Codex：按用户请求执行，判断实际收藏主体、选择下载工具、核实来源、整理正式文档。GitHub 优先总结固定 commit 的 README，必要时再查实现。
+- Codex：按用户请求执行，判断实际收藏主体、选择下载工具、核实来源、整理正式文档。GitHub 以固定 commit 的 README 为起点核实事实，必要时再查实现；卡片直接写有用信息，不另做 README 总结。
 - 下载工具：Git 保存仓库与 LFS；gallery-dl 读取 X；trafilatura 提取网页正文。SingleFile 可辅助保存复杂或登录后的网页，导出的 HTML 可直接导入。工具均有免费开源实现，使用仍受原站访问条件影响。
 - Markdown/Git：保存正式知识和来源记录。源码、正文和附件放在当前项目的 `storage/`，不会因为建图而删除。GitHub 提交和推送按用户明确要求执行。
 - LightRAG：接收审阅后的 Markdown 和 Codex 提取的关系，负责索引、检索和图谱展示；不扫描 Inbox、不直接索引代码、不调用生成模型。Ollama 仅运行免费的 BGE-M3 嵌入模型。
@@ -31,7 +31,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/setup.ps1
 
 ## 2. 由 Codex 阅读和分流
 
-你可以直接说：“整理 Inbox，下载实际内容，按 README 优先的规则归档并入库。”后面的命令由 Codex 执行，不要求你手工逐条操作。
+你可以直接说：“整理 Inbox，下载实际内容，按固定版本文档核实并提取要点后归档入库。”后面的命令由 Codex 执行，不要求你手工逐条操作。
 
 先读取所有待处理记录：
 
@@ -58,7 +58,7 @@ Codex 打开来源，决定该条属于以下哪一种，再记录阅读依据�
 
 ## 3. 下载实际内容
 
-### GitHub：代码必须保存，README 优先总结
+### GitHub：保存固定版本，提取有用事实
 
 `archive` 用 Git 镜像保存代码，并固定 commit、抽出各级 README 供阅读。归档后按 `mirror.git` 实际占用判断体积：不超过 100 MB（100,000,000 字节）时保留完整 Git 历史；超过该值时先校验最新 commit 的 Git 树、LFS 对象和子模块归档，再将镜像替换成只含该 commit 的浅快照。历史版本 manifest 保留作记录，并标明本地代码已移除及当前保留的 commit。快照本身仍可能超过 100 MB；此规则只裁掉历史，不改动最新代码树。镜像形式避免在 Windows 检出不兼容的文件名。GitHub HTTPS 子模块按固定 commit 独立递归归档，其他主机或无法读取的子模块报告不完整。子模块或 LFS 未保存成功时禁止完成条目，不会把 gitlink/指针当作完整代码。
 
@@ -68,7 +68,7 @@ Codex 打开来源，决定该条属于以下哪一种，再记录阅读依据�
 .\.venv\Scripts\python.exe scripts/memory.py archive-repo https://github.com/handsomestWei/patent-disclosure-skill
 ```
 
-命令返回 commit、README 路径、固定版本证据 URL 和 manifest。Codex 优先读根 README，总结定位、功能、安装、使用示例及限制，标明“README 自述”；缺少信息就说明 README 未写。代码保存完整并不等于代码经过运行验证。仓库外的 Release 安装包、Issues、Wiki 不包含在 Git 镜像范围内。
+命令返回 commit、README 路径、固定版本证据 URL 和 manifest。Codex 以根 README 和必要的项目文档核实用途、功能、安装条件及限制，把对读者有用的事实直接写进卡片；不另写 README 摘要，也不填“README 未说明”等空项。来源自述与独立验证要区分，归因在相关事实处说明一次即可。代码保存完整并不等于代码经过运行验证。仓库外的 Release 安装包、Issues、Wiki 不包含在 Git 镜像范围内。
 
 目录：`storage/repositories/owner/repo/mirror.git`、`versions/commit/manifest.json`。100 MB 以下的仓库可在同一镜像中保留多个固定版本；超过门槛时只保留最新归档 commit 的代码对象，旧 manifest 仍记录原 SHA 与移除状态。
 
@@ -123,9 +123,19 @@ Codex 核对输出属于原帖而非回复，检查作者、发布时间、正�
 
 按内容主体选择 `templates/project.md`、`x-post.md` 或 `research-note.md`。Codex 写入对应分类目录；原始记录与正式卡片各有用途，只有正式卡片进入 LightRAG。
 
-卡片应包含：原始发现 URL、核实后的主体 URL、归档 commit/manifest、原始采集记录路径、来源自述、核实事实、分析判断、待核实项。相同仓库更新同一正式卡片，追加发现来源，不重复建项目卡。
+每张卡保留原始发现 URL、核实后的主体 URL、原始采集记录路径和能支撑结论的证据。来源说明、核实事实、分析或待核实项按实际内容记录；没有信息的章节删掉。归档 commit 和 manifest 放在 Source/front matter。相同仓库更新同一张卡并追加发现来源，不重复建项目卡。
 
-知识卡片 Front Matter 还应填写 `summary` 和 `key_points`：摘要用一至两句话说明内容主体、主要价值及关键限制；要点列出 2–4 条读者最需要记住的信息。内容必须来自已阅读并核对的卡片，区分来源自述、已核实事实和分析判断，不把未知项写成结论。它们用于卡片总览与检索展示，不替代正文、来源链接或证据。
+知识卡片 Front Matter 还应填写 `summary` 和 `key_points`：摘要用一句话说明内容主体、主要价值或关键限制；要点列出 2–4 条与摘要不同、读者判断是否使用或继续研究时最需要的信息。不要把 commit、manifest、检查日期等归档流水账放进要点。它们用于卡片总览与详情首屏，不替代正文、来源链接或证据。
+
+### 卡片写法
+
+- 先写读者需要知道的内容。删掉“README 总结”“本文将介绍”“本卡片整理了”“值得关注”等导读和评价套话。
+- `summary` 用一句话交代主题、用处或关键限制；`key_points` 补充 2–4 条不同的信息。正文不要再抄一遍摘要或要点。
+- 正文按需保留“内容、核实、限制、判断、关联”等部分，不要求每张卡片套全套标题。没有信息的章节直接删掉。
+- 一个事实只写一次。合并重复的 Overview、README 介绍、研究价值、下一步等章节；不要把分类、commit、manifest、归档大小写成正文重点。
+- 来源自述与独立核实分开。项目功能、性能、兼容性和结果要有来源链接；归因说明一次即可。未测试的状态集中写在限制中。
+- 删除空话和重复内容时保留数据、条件、否定、时间、许可边界和不确定程度；不补造信息，不按“AI 常用词”机械替换。
+- 可参考 [Humanizer-zh](https://github.com/op7418/Humanizer-zh) 的保留原意与作者声音的编辑做法。目标是准确、自然、好读，不是规避 AI 检测。
 
 模板初始 `status: analyzing`、`graph_include: false`。完成实际内容核对和卡片审阅后：
 

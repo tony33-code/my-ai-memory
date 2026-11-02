@@ -6,12 +6,11 @@ record_kind: knowledge_card
 card_id: toonflow-app
 subcategory: AI 视频与动画制作
 graph_include: true
-summary: Toonflow-app 是 AI 短剧、动画与短视频创作项目，README 描述无限画布、剧本/分镜、素材管理和生成能力。X 中约 2 小时/¥130
-  是作者自述；本机未运行。
+summary: "Toonflow-app 面向 AI 短剧、动画与短视频创作，提供剧本/分镜画布、素材管理和生成能力。X 中约 2 小时、¥130 是作者自述；本机未运行。"
 key_points:
-- 推文对应仓库核实为 HBAI-Ltd/Toonflow-app，固定 commit 已归档。
-- README 描述 Vue/TypeScript、桌面应用及模型、Agent/MCP/插件集成。
-- README 声明 MIT；生成成本取决于模型和服务。
+- "技术栈包括 Vue、TypeScript 和桌面应用，支持模型、Agent、MCP 与插件集成。"
+- "项目许可为 MIT；生成费用取决于模型和服务。"
+- "约 2 小时/¥130 的制作示例来自原帖作者，未复现。"
 repositories:
 - https://github.com/HBAI-Ltd/Toonflow-app
 - https://github.com/hbai-ltd/toonflow-app
@@ -23,11 +22,23 @@ discovery_urls:
 
 # Toonflow-app
 
-## Overview
+## 项目要点
 
-AI 短剧、动画与短视频创作项目。X 帖推荐的实际仓库已核实为 HBAI-Ltd/Toonflow-app，而不是另一个猜测仓库。
+无限画布可组织剧本、故事板、角色、场景和素材，并支持图像/视频生成、本地部署、模型集成及 Agent/MCP/插件扩展。README 标注支持 21 种界面语言，许可为 MIT。内容依据[固定版本文档](https://github.com/HBAI-Ltd/Toonflow-app/blob/d2e94aca7b59659ff6b4ca15f03cf134ec7f0e1d/README.md)。
 
-## Source
+## 核实结果
+
+X 作者称约 2 小时制作、花费约 ¥130；这是个人自述，非独立测量：[原帖](https://x.com/manorgw/status/2110369785263595812?s=12)。
+
+## 判断
+
+项目结构可供研究 AI 视频编辑器与素材组织方式。开源代码不意味着图像/视频生成服务免费；质量、成本和本地部署体验未验证。
+
+## 限制
+
+没有构建或运行项目；模型服务、生成质量、语言数量和作者报告的制作成本未独立核实。
+
+## 来源
 
 - Repository: https://github.com/HBAI-Ltd/Toonflow-app
 - Discovery URL: https://x.com/manorgw/status/2110369785263595812?s=12
@@ -36,22 +47,6 @@ AI 短剧、动画与短视频创作项目。X 帖推荐的实际仓库已核实
 - README: https://github.com/HBAI-Ltd/Toonflow-app/blob/d2e94aca7b59659ff6b4ca15f03cf134ec7f0e1d/README.md
 - Archive manifest: storage/repositories/hbai-ltd/toonflow-app/versions/d2e94aca7b59659ff6b4ca15f03cf134ec7f0e1d/manifest.json
 - Checked: 2026-10-19; manifest 标记 complete
-
-## Repository Description
-
-README 自述无限画布用于组织剧本、故事板、角色、场景和素材，支持图像/视频生成、本地部署和模型集成，并介绍 Agent/MCP/插件扩展。README 声称支持 21 种 UI 语言且采用 MIT。内容以[固定版本 README](https://github.com/HBAI-Ltd/Toonflow-app/blob/d2e94aca7b59659ff6b4ca15f03cf134ec7f0e1d/README.md)为依据。
-
-## Verified Facts
-
-X 作者称约 2 小时制作、花费约 ¥130；这是个人自述，非独立测量：[原帖](https://x.com/manorgw/status/2110369785263595812?s=12)。
-
-## Analysis
-
-项目结构可供研究 AI 视频编辑器与素材组织方式。开源代码不意味着图像/视频生成服务免费；质量、成本和本地部署体验未验证。
-
-## Unknowns and Limits
-
-没有构建或运行项目；模型服务、生成质量、语言数量和作者报告的制作成本未独立核实。
 
 ## Knowledge Graph
 
