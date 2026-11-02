@@ -33,6 +33,25 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/setup.ps1
 
 你可以直接说：“整理 Inbox，下载实际内容，按固定版本文档核实并提取要点后归档入库。”后面的命令由 Codex 执行，不要求你手工逐条操作。
 
+### 先清点远端 Inbox
+
+“更新 Inbox”或“处理 Inbox”默认以远端仓库为起点。先运行 `git fetch origin`，查看远端默认分支：
+
+```powershell
+git ls-remote --symref origin HEAD
+```
+
+以下用 `origin/main` 举例；按上一步返回的实际分支替换 `main`。从远端树列出记录，并精确统计待处理项：
+
+```powershell
+git ls-tree -r --name-only origin/main -- inbox/
+git grep -n -E '^status:[[:space:]]*inbox[[:space:]]*$' origin/main -- inbox/
+```
+
+先阅读所有远端待处理记录，再与本地 Inbox 和已归档记录按路径、采集 ID、来源去重，并报告远端总数、本地待处理数、已处理数和阻塞数。本地目录为空或 `list_inbox` 返回空都不能代替远端清点。
+
+只有工作区干净、当前分支跟踪远端且远端仅领先时才按仓库启动约定 `git pull --ff-only`。若工作区有改动、没有上游或发生分叉，不拉取整个分支；先保留现场，把远端新增且本地不存在的 Inbox 文件增量复制到 `inbox/`，再由 MCP/CLI 处理。复制前检查目标路径不存在；相同路径内容不一致时停止该条并报告，不覆盖。处理结果只在本地归档和索引；GitHub 提交、推送仍需明确授权。
+
 先读取所有待处理记录：
 
 ```powershell
@@ -174,7 +193,8 @@ Codex 核对输出属于原帖而非回复，检查作者、发布时间、正�
 4. `finish_capture`：核对完成后发布卡片并保留原始采集记录。
 5. `submit_curated_knowledge`：默认预览，`apply: true` 才提交。
 6. `knowledge_status`：确认入库任务 `processed`；queued/processing 不代表完成。
-7. `search_knowledge`：Codex 提供检索问题和高层主题、实体关键词，取回文档片段、关系和引用，然后由 Codex 回查原文并回答。
+7. 如用户要在阅览网页看到新卡片，索引成功后运行 `scripts/memory.py reader prepare` 更新独立的本机阅读快照；索引完成不代表阅览快照已更新。
+8. `search_knowledge`：Codex 提供检索问题和高层主题、实体关键词，取回文档片段、关系和引用，然后由 Codex 回查原文并回答。
 
 MCP 不会反过来调用 Codex，也不读取 Codex 登录令牌。文档理解、提取关系和最终生成答案都在当前 Codex 会话中完成；后台只有下载与嵌入计算。
 

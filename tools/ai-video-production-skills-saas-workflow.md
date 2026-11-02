@@ -4,13 +4,13 @@ status: processed
 created: 2026-10-08
 record_kind: knowledge_card
 card_id: ai-video-production-skills-saas-workflow
-subcategory: "AI 视频与动画制作"
+subcategory: AI 视频与动画制作
 graph_include: true
-summary: "原帖把 10 个视频制作 Skills 对应到 7 个 GitHub 项目，并建议组合成 SaaS 视频服务。核对发现部分功能描述与仓库不符，部分流程依赖云服务；商业可行性未验证。"
+summary: 原帖把 10 个视频制作 Skills 对应到 7 个 GitHub 项目，并建议组合成 SaaS 视频服务。核对发现部分功能描述与仓库不符，部分流程依赖云服务；商业可行性未验证。
 key_points:
-- "清单涉及 HTML 动效、剪辑、字幕、翻译、配音、录屏和素材生成。"
-- "原帖与固定版本项目文档有功能描述差异，清单中存在重复仓库。"
-- "推荐流程依赖 ElevenLabs、云端模型或账号认证；收入建议只是作者经验。"
+- 清单涉及 HTML 动效、剪辑、字幕、翻译、配音、录屏和素材生成。
+- 原帖与固定版本项目文档有功能描述差异，清单中存在重复仓库。
+- 推荐流程依赖 ElevenLabs、云端模型或账号认证；收入建议只是作者经验。
 archive_manifests:
 - storage/repositories/heygen-com/hyperframes/versions/4d6b5be33bda39c5f4572fbe383a3f5f6e68e315/manifest.json
 - storage/repositories/browser-use/video-use/versions/43cfc566833548093455c9d4a46bd69913b7e552/manifest.json
@@ -30,6 +30,7 @@ repositories:
 - https://github.com/remotion-dev/skills
 discovery_urls:
 - https://x.com/xiaoying_eth/status/2108172059495022812?s=46
+- https://github.com/openai/codex
 ---
 
 # Codex 视频制作 Skills 清单与 SaaS 服务工作流
@@ -44,6 +45,8 @@ discovery_urls:
 
 - 可见页面只显示两条简短回复（“好文”“干起来”），没有技术补充。逐条链接及可见范围说明保存在 `storage/posts/x-2108172059495022812/comment-context.md`。
 - 原帖引用 Fred-New 于 2026-09-15 分享的 [Codex + Hyperframes 文章](https://x.com/Fred834567/status/2099667836088275433)。页面预览称作者曾尝试用该组合拆解一个抖音图书号视频；仅记录为其自述，本次未打开完整文章。
+
+- 2026-10-31 的另一条 Inbox 记录直达同一仓库。固定归档版本的 README 将 Codex CLI 描述为在本机运行的编码 Agent，并列出 Windows PowerShell 安装以及 ChatGPT 计划或 API key 登录。这说明 Agent 的工具工作流可在本机运行；README 没有说明本地模型推理或 AMD GPU 加速，本机也未测试。[README](https://github.com/openai/codex/blob/6ae8b8aa7c608730d4315d59c5c081897ae02780/README.md)
 
 ## 核实结果
 
@@ -82,8 +85,10 @@ discovery_urls:
 
 - X: https://x.com/xiaoying_eth/status/2108172059495022812?s=46（Inbox 原始 URL）
 - Author: 小樱💞｜实用工具分享（@xiaoying_eth）
-- Capture record: `tools/2026-10-08-230900-x-xiaoying-eth-95022812.md`
-- Checked: 2026-10-16
+- Capture records:
+  - `tools/2026-10-08-230900-x-xiaoying-eth-95022812.md`
+  - `tools/2026-10-31-135353.md`（Codex CLI 仓库书签）
+- Checked: 2026-10-16（原帖与项目核对）；2026-11-02（Codex CLI 固定版本 README）
 - Access: 原帖正文、附图和页面可见回复已读取；评论区未完整导出
 - 附图 SHA256: `fcd32bb701549105cc6fb77dcdd6a05c481ee0818e2c6f3a0f1f60e0e1f83282`
 - 推文显示时间：2026-10-08 20:26；时区未显示
@@ -147,6 +152,11 @@ discovery_urls:
       "id": "workflow:codex-project-practice",
       "label": "Codex 项目练习与流程固化",
       "type": "workflow"
+    },
+    {
+      "id": "capability:local-coding-agent",
+      "label": "本机运行的编码 Agent",
+      "type": "capability"
     }
   ],
   "edges": [
@@ -268,6 +278,13 @@ discovery_urls:
       "relation": "作者建议先手工验证项目流程，再沉淀规则和 Skill、接入插件或排期",
       "status": "source_claim",
       "evidence": "https://mp.weixin.qq.com/s/7NNYtLY8ykFX7iCoraYyZQ"
+    },
+    {
+      "source": "repo:openai/codex",
+      "target": "capability:local-coding-agent",
+      "relation": "固定版本 README 将 Codex CLI 描述为在用户电脑运行，并给出本机安装方式",
+      "status": "source_claim",
+      "evidence": "https://github.com/openai/codex/blob/6ae8b8aa7c608730d4315d59c5c081897ae02780/README.md"
     }
   ]
 }
