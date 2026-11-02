@@ -21,41 +21,35 @@ discovery_urls:
 
 # 土区 ChatGPT Plus 订阅简要流程（来源自述）
 
-## Source
+## 内容
+
+作者称其使用 Apple ID 地区切换、虚拟地址、礼品卡充值的流程购买了一个月 ChatGPT Plus，并报告当时的价格和用时。原帖包含地址生成网站链接和三张图片。
+
+## 核实结果
+
+- 原帖实际包含上述简要流程；报告的“76 元、不到半小时”是作者的个人陈述，不是独立测量或当前价格。证据：[原帖](https://x.com/gtazion/status/2060653392243097893?s=46)。
+- 该来源与另一篇较长的土区订阅经验相关：[详细经验卡](turkey-apple-id-chatgpt-subscription-guide.md)。
+
+## 判断
+
+本帖是个人经验记录，流程依赖账户、地区、付款和礼品卡规则，且时效性较强。卡片不将其作为当前有效的价格、可用性或操作保证。
+
+## 限制
+
+- 当前服务条款、地区付款支持、礼品卡销售状态及订阅价格未核实。
+- 评论中关于地址填写和第三方购卡的个人经验未核验，不作为推荐或已验证步骤。
+
+## 相关项目
+
+- 主题关联：tools/turkey-apple-id-chatgpt-subscription-guide.md。
+
+## 来源
 
 - X: https://x.com/gtazion/status/2060653392243097893?s=46
 - Author: @GTAZion
 - Capture record: tools/2026-05-31-033300-x-gtazion-43097893.md
 - Checked: 2026-10-16
 - Access: 原帖文字和 3 张图片已保存
-
-## Original Post Content
-
-作者称其使用 Apple ID 地区切换、虚拟地址、礼品卡充值的流程购买了一个月 ChatGPT Plus，并报告当时的价格和用时。原帖包含地址生成网站链接和三张图片。
-
-## Verified Details
-
-- 原帖实际包含上述简要流程；报告的“76 元、不到半小时”是作者的个人陈述，不是独立测量或当前价格。证据：[原帖](https://x.com/gtazion/status/2060653392243097893?s=46)。
-- 该来源与另一篇较长的土区订阅经验相关：[详细经验卡](turkey-apple-id-chatgpt-subscription-guide.md)。
-
-## Analysis
-
-本帖是个人经验记录，流程依赖账户、地区、付款和礼品卡规则，且时效性较强。卡片不将其作为当前有效的价格、可用性或操作保证。
-
-## Unknowns and Limits
-
-- 当前服务条款、地区付款支持、礼品卡销售状态及订阅价格未核实。
-- 评论中关于地址填写和第三方购卡的个人经验未核验，不作为推荐或已验证步骤。
-
-## Related Projects
-
-- 主题关联：tools/turkey-apple-id-chatgpt-subscription-guide.md。
-
-## My Notes
-
-## Value
-
-低到中：流程比长文简洁，可与详细经验帖交叉查看；但当前可复现性未知。
 
 ## Graph Relations
 

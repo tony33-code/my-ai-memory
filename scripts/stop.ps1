@@ -10,9 +10,10 @@ if (Test-Path -LiteralPath $lockPath) {
     Write-Error 'A knowledge update is still running; wait for it to finish before stopping services.'
     exit 1
 }
-try {
-    Invoke-RestMethod -Uri 'http://127.0.0.1:8762/api/shutdown' -Method Post -ContentType 'application/json' -Body '{}' -TimeoutSec 3 | Out-Null
-} catch { }
+. (Join-Path $PSScriptRoot 'reader_service_control.ps1')
+$python = Join-Path $projectRoot '.venv/Scripts/python.exe'
+Stop-KnownReaderService -Port 8763 -PythonPath $python
+Stop-KnownReaderService -Port 8762 -PythonPath $python
 
 & docker compose -f (Join-Path $projectRoot 'deploy/lightrag/compose.yaml') stop
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

@@ -28,6 +28,10 @@ def decision(root, args):
              "repositories": targets, "evidence": args.evidence, "decided": now(),
              "source_sha256": digest(item.read_bytes())}
     json_write(folder / "decision.json", value)
+    from aimemory import state_manager
+    capture = state_manager.observe_capture(root, item, url)
+    state_manager.record_if_changed(root, 'capture', capture, 'routing', {
+        'kind': args.kind, 'repositories': targets, 'source_sha256': value['source_sha256']})
     return value
 
 
@@ -50,6 +54,10 @@ def archive(root, args):
         results.append(archive_web(root, url, args.html_file))
     result = {"decision": plan, "archives": results, "complete": bool(results) and all(r["complete"] for r in results)}
     json_write(folder / "archive.json", result)
+    from aimemory import state_manager
+    for row in results:
+        if row.get('manifest'):
+            state_manager.observe_source(root, row['manifest'])
     return result
 
 
@@ -98,6 +106,8 @@ def finish(root, args):
     if capture_path not in body:
         body += f"\n\n## Capture Provenance\n\n- `{capture_path}`\n"
     meta["status"] = "processed"
+    from aimemory import state_manager
+    meta.setdefault('capture_id', state_manager.capture_id(meta, item, url))
     _, source_body = document(item)
     try:
         write(card_path, markdown(card_meta, body))
@@ -112,6 +122,8 @@ def finish(root, args):
             destination.unlink()
         export_graph(root)
         raise
+    state_manager.observe_capture(root, destination, url)
+    state_manager.observe_card(root, card_path)
     return {"card": relative(root, card_path), "capture": capture_path, "status": "processed"}
 
 
@@ -142,6 +154,9 @@ def restore_archives(root, dry_run=False, progress=None):
             meta, _ = document(card_path)
             if (meta.get("record_kind") != "knowledge_card" or meta.get("status") != "processed"
                     or meta.get("graph_include") is not True):
+                continue
+            from aimemory.state_manager import blocked_cards
+            if meta.get('card_id') in blocked_cards(root):
                 continue
             for manifest_path in meta.get("archive_manifests", []):
                 row = references.setdefault(str(manifest_path), {"cards": [], "metadata": meta})
@@ -212,6 +227,27 @@ def main():
     parser = argparse.ArgumentParser(description="Inbox → 实际内容 → 审阅 Markdown → 图谱；不会自动语义分流或推送 Git")
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
     sub = parser.add_subparsers(dest="command", required=True)
+    state = sub.add_parser('state', help='统一状态：查看、发布本机内容元数据、导入/导出同步事件')
+    state_sub = state.add_subparsers(dest='state_command', required=True)
+    state_sub.add_parser('status')
+    state_sub.add_parser('publish')
+    state_export = state_sub.add_parser('export')
+    state_export.add_argument('--output', type=Path, required=True)
+    state_import = state_sub.add_parser('import')
+    state_import.add_argument('--input', type=Path, required=True)
+    reading = sub.add_parser('reading-state', help='导入/导出个人阅读状态，不修改卡片或索引')
+    reading_sub = reading.add_subparsers(dest='reading_command', required=True)
+    reading_sub.add_parser('status')
+    reading_export = reading_sub.add_parser('export')
+    reading_export.add_argument('--output', type=Path, required=True)
+    reading_import = reading_sub.add_parser('import')
+    reading_import.add_argument('--input', type=Path, required=True)
+    reader = sub.add_parser('reader', help='准备并提供本机只读阅读快照')
+    reader_sub = reader.add_subparsers(dest='reader_command', required=True)
+    reader_sub.add_parser('prepare', help='显式装配本机只读快照，不远程发布或重建 LightRAG')
+    reader_sub.add_parser('status', help='检查已准备的本机阅读快照')
+    reader_start = reader_sub.add_parser('start', help='前台启动阅读网页和本机阅读 API，Ctrl+C 停止')
+    reader_start.add_argument('--port', type=int, default=8763)
     sub.add_parser("inbox", help="阅读所有待处理记录，列出原文与候选仓库")
     p = sub.add_parser("read-x", help="调用 gallery-dl 读取原帖，输出供 Codex 审阅")
     p.add_argument("url")
@@ -238,7 +274,7 @@ def main():
     p.add_argument("--item", required=True)
     p.add_argument("--card", required=True)
     p.add_argument("--reviewed", action="store_true")
-    sub.add_parser("graph", help="导出正式卡片和本地图谱预览")
+    sub.add_parser("graph", help="导出正式卡片和本地图谱数据")
     sub.add_parser("status", help="读取所有已提交卡片的 LightRAG 处理状态")
     sub.add_parser("health", help="检查 LightRAG 服务连接")
     p = sub.add_parser("sync", help="默认只预览 LightRAG 提交计划")
@@ -255,6 +291,59 @@ def main():
     if args.command == 'sync' and args.timeout <= 0:
         parser.error('--timeout must be positive')
     root = args.root.resolve()
+    if args.command == 'state':
+        from aimemory import state_store, state_manager
+        try:
+            state_manager.initialize(root)
+            state_manager.recover_outbox(root)
+            if args.state_command == 'export':
+                with args.output.open('x', encoding='utf-8') as stream:
+                    json.dump(state_store.export_events(root, include_receipts=True), stream, ensure_ascii=False, indent=2)
+                result = {'output': str(args.output.resolve())}
+            elif args.state_command == 'import':
+                result = state_store.import_events(root, json.loads(args.input.read_text(encoding='utf-8-sig')))
+            elif args.state_command == 'publish':
+                with mutation(root):
+                    result = state_manager.publish_inventory(root)
+            else:
+                result = state_manager.overview(root)
+            print(json.dumps(result, ensure_ascii=False, indent=2, default=str))
+            return 0
+        except (ValueError, OSError, KeyError, TimeoutError) as error:
+            print(str(error), file=sys.stderr)
+            return 1
+    if args.command == 'reading-state':
+        from aimemory import reading_state
+        try:
+            if args.reading_command == 'export':
+                result = reading_state.export_events(root)
+                # Exclusive create avoids overwriting an earlier backup.
+                with args.output.open('x', encoding='utf-8') as stream:
+                    json.dump(result, stream, ensure_ascii=False)
+                result = {'exported': len(result['events']), 'output': str(args.output.resolve())}
+            elif args.reading_command == 'import':
+                result = reading_state.import_events(root, json.loads(args.input.read_text(encoding='utf-8-sig')))
+            else:
+                from aimemory.graph import cards
+                result = reading_state.get_states(root, [c['id'] for c in cards(root)])
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            return 0
+        except (ValueError, OSError, TimeoutError) as error:
+            print(str(error), file=sys.stderr)
+            return 1
+    if args.command == 'reader':
+        from aimemory import reader as reader_module
+        try:
+            if args.reader_command == 'start':
+                from reader_server import main as start_reader
+                start_reader(root, args.port)
+                return 0
+            result = reader_module.prepare(root) if args.reader_command == 'prepare' else reader_module.status(root)
+            print(json.dumps(result, ensure_ascii=False, indent=2, default=str))
+            return 0 if result['status'] == 'ready' else 2
+        except Exception as error:
+            print(f'错误：{error}', file=sys.stderr)
+            return 1
     mutating = args.command in ("decide", "archive", "archive-repo", "restore-archives", "compact-repos", "finish", "graph") or (args.command == "sync" and args.apply)
     try:
         with (mutation(root) if mutating else nullcontext()):

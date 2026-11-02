@@ -5,7 +5,7 @@
 **Inbox 收链接 → Codex 通过 MCP 读取、下载、归档、整理 Markdown 和实体关系 → 免费本地嵌入 → LightRAG 存储与检索 → Codex 回查证据并回答。**
 
 - Inbox：手机分享流程和 capture.py 负责平铺保存 `inbox/*.md`。
-- Codex：按用户请求执行，判断实际收藏主体、选择下载工具、核实来源、整理正式文档。GitHub 优先总结固定 commit 的 README，必要时再查实现。
+- Codex：按用户请求执行，判断实际收藏主体、选择下载工具、核实来源、整理正式文档。GitHub 以固定 commit 的 README 为起点核实事实，必要时再查实现；卡片直接写有用信息，不另做 README 总结。
 - 下载工具：Git 保存仓库与 LFS；gallery-dl 读取 X；trafilatura 提取网页正文。SingleFile 可辅助保存复杂或登录后的网页，导出的 HTML 可直接导入。工具均有免费开源实现，使用仍受原站访问条件影响。
 - Markdown/Git：保存正式知识和来源记录。源码、正文和附件放在当前项目的 `storage/`，不会因为建图而删除。GitHub 提交和推送按用户明确要求执行。
 - LightRAG：接收审阅后的 Markdown 和 Codex 提取的关系，负责索引、检索和图谱展示；不扫描 Inbox、不直接索引代码、不调用生成模型。Ollama 仅运行免费的 BGE-M3 嵌入模型。
@@ -31,7 +31,26 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/setup.ps1
 
 ## 2. 由 Codex 阅读和分流
 
-你可以直接说：“整理 Inbox，下载实际内容，按 README 优先的规则归档并入库。”后面的命令由 Codex 执行，不要求你手工逐条操作。
+你可以直接说：“整理 Inbox，下载实际内容，按固定版本文档核实并提取要点后归档入库。”后面的命令由 Codex 执行，不要求你手工逐条操作。
+
+### 先清点远端 Inbox
+
+“更新 Inbox”或“处理 Inbox”默认以远端仓库为起点。先运行 `git fetch origin`，查看远端默认分支：
+
+```powershell
+git ls-remote --symref origin HEAD
+```
+
+以下用 `origin/main` 举例；按上一步返回的实际分支替换 `main`。从远端树列出记录，并精确统计待处理项：
+
+```powershell
+git ls-tree -r --name-only origin/main -- inbox/
+git grep -n -E '^status:[[:space:]]*inbox[[:space:]]*$' origin/main -- inbox/
+```
+
+先阅读所有远端待处理记录，再与本地 Inbox 和已归档记录按路径、采集 ID、来源去重，并报告远端总数、本地待处理数、已处理数和阻塞数。本地目录为空或 `list_inbox` 返回空都不能代替远端清点。
+
+只有工作区干净、当前分支跟踪远端且远端仅领先时才按仓库启动约定 `git pull --ff-only`。若工作区有改动、没有上游或发生分叉，不拉取整个分支；先保留现场，把远端新增且本地不存在的 Inbox 文件增量复制到 `inbox/`，再由 MCP/CLI 处理。复制前检查目标路径不存在；相同路径内容不一致时停止该条并报告，不覆盖。处理结果只在本地归档和索引；GitHub 提交、推送仍需明确授权。
 
 先读取所有待处理记录：
 
@@ -58,7 +77,7 @@ Codex 打开来源，决定该条属于以下哪一种，再记录阅读依据�
 
 ## 3. 下载实际内容
 
-### GitHub：代码必须保存，README 优先总结
+### GitHub：保存固定版本，提取有用事实
 
 `archive` 用 Git 镜像保存代码，并固定 commit、抽出各级 README 供阅读。归档后按 `mirror.git` 实际占用判断体积：不超过 100 MB（100,000,000 字节）时保留完整 Git 历史；超过该值时先校验最新 commit 的 Git 树、LFS 对象和子模块归档，再将镜像替换成只含该 commit 的浅快照。历史版本 manifest 保留作记录，并标明本地代码已移除及当前保留的 commit。快照本身仍可能超过 100 MB；此规则只裁掉历史，不改动最新代码树。镜像形式避免在 Windows 检出不兼容的文件名。GitHub HTTPS 子模块按固定 commit 独立递归归档，其他主机或无法读取的子模块报告不完整。子模块或 LFS 未保存成功时禁止完成条目，不会把 gitlink/指针当作完整代码。
 
@@ -68,7 +87,7 @@ Codex 打开来源，决定该条属于以下哪一种，再记录阅读依据�
 .\.venv\Scripts\python.exe scripts/memory.py archive-repo https://github.com/handsomestWei/patent-disclosure-skill
 ```
 
-命令返回 commit、README 路径、固定版本证据 URL 和 manifest。Codex 优先读根 README，总结定位、功能、安装、使用示例及限制，标明“README 自述”；缺少信息就说明 README 未写。代码保存完整并不等于代码经过运行验证。仓库外的 Release 安装包、Issues、Wiki 不包含在 Git 镜像范围内。
+命令返回 commit、README 路径、固定版本证据 URL 和 manifest。Codex 以根 README 和必要的项目文档核实用途、功能、安装条件及限制，把对读者有用的事实直接写进卡片；不另写 README 摘要，也不填“README 未说明”等空项。来源自述与独立验证要区分，归因在相关事实处说明一次即可。代码保存完整并不等于代码经过运行验证。仓库外的 Release 安装包、Issues、Wiki 不包含在 Git 镜像范围内。
 
 目录：`storage/repositories/owner/repo/mirror.git`、`versions/commit/manifest.json`。100 MB 以下的仓库可在同一镜像中保留多个固定版本；超过门槛时只保留最新归档 commit 的代码对象，旧 manifest 仍记录原 SHA 与移除状态。
 
@@ -123,9 +142,19 @@ Codex 核对输出属于原帖而非回复，检查作者、发布时间、正�
 
 按内容主体选择 `templates/project.md`、`x-post.md` 或 `research-note.md`。Codex 写入对应分类目录；原始记录与正式卡片各有用途，只有正式卡片进入 LightRAG。
 
-卡片应包含：原始发现 URL、核实后的主体 URL、归档 commit/manifest、原始采集记录路径、来源自述、核实事实、分析判断、待核实项。相同仓库更新同一正式卡片，追加发现来源，不重复建项目卡。
+每张卡保留原始发现 URL、核实后的主体 URL、原始采集记录路径和能支撑结论的证据。来源说明、核实事实、分析或待核实项按实际内容记录；没有信息的章节删掉。归档 commit 和 manifest 放在 Source/front matter。相同仓库更新同一张卡并追加发现来源，不重复建项目卡。
 
-知识卡片 Front Matter 还应填写 `summary` 和 `key_points`：摘要用一至两句话说明内容主体、主要价值及关键限制；要点列出 2–4 条读者最需要记住的信息。内容必须来自已阅读并核对的卡片，区分来源自述、已核实事实和分析判断，不把未知项写成结论。它们用于卡片总览与检索展示，不替代正文、来源链接或证据。
+知识卡片 Front Matter 还应填写 `summary` 和 `key_points`：摘要用一句话说明内容主体、主要价值或关键限制；要点列出 2–4 条与摘要不同、读者判断是否使用或继续研究时最需要的信息。不要把 commit、manifest、检查日期等归档流水账放进要点。它们用于卡片总览与详情首屏，不替代正文、来源链接或证据。
+
+### 卡片写法
+
+- 先写读者需要知道的内容。删掉“README 总结”“本文将介绍”“本卡片整理了”“值得关注”等导读和评价套话。
+- `summary` 用一句话交代主题、用处或关键限制；`key_points` 补充 2–4 条不同的信息。正文不要再抄一遍摘要或要点。
+- 正文按需保留“内容、核实、限制、判断、关联”等部分，不要求每张卡片套全套标题。没有信息的章节直接删掉。
+- 一个事实只写一次。合并重复的 Overview、README 介绍、研究价值、下一步等章节；不要把分类、commit、manifest、归档大小写成正文重点。
+- 来源自述与独立核实分开。项目功能、性能、兼容性和结果要有来源链接；归因说明一次即可。未测试的状态集中写在限制中。
+- 删除空话和重复内容时保留数据、条件、否定、时间、许可边界和不确定程度；不补造信息，不按“AI 常用词”机械替换。
+- 可参考 [Humanizer-zh](https://github.com/op7418/Humanizer-zh) 的保留原意与作者声音的编辑做法。目标是准确、自然、好读，不是规避 AI 检测。
 
 模板初始 `status: analyzing`、`graph_include: false`。完成实际内容核对和卡片审阅后：
 
@@ -139,14 +168,14 @@ Codex 核对输出属于原帖而非回复，检查作者、发布时间、正�
 
 ## 5. 本机启动与 MCP
 
-- 双击根目录 `start.cmd`：启动 Docker、检查并下载嵌入模型、启动 LightRAG 和本机知识阅览服务，并打开 `http://127.0.0.1:8762`。首次下载可能耗时较长。直接打开 `storage/graph/index.html` 仍可浏览，但删除按钮不可用。
+- 双击根目录 `start.cmd`：启动 Docker、检查并下载嵌入模型、启动 LightRAG 和统一知识阅览服务，并打开 `http://127.0.0.1:8763`。首次下载可能耗时较长。
 - 如页面要求 API Key，启动入口已将本机密钥复制到剪贴板，粘贴即可。密钥只存在未提交的 `deploy/lightrag/.env`。
-- 双击 `stop.cmd` 停止服务，数据保留。模型和资料都在当前项目 `storage/`。
+- 运行 `start.cmd stop` 停止服务，数据保留。模型和资料都在当前项目 `storage/`。
 - 知识阅览页的“返回上一级”恢复此前的视图和筛选。点击“删除”后需再点一次“确认并排队”，请求进入服务端持久化队列；可以连续提交多张卡片，服务端依次执行完整删除事务。队列进度可查看，关闭进度窗口不影响后台处理；服务重启后尚未开始的任务会重新入队，中断中的事务标记为待恢复，不会自动重放。仅限 `record_kind: knowledge_card`、`status: processed`、`graph_include: true` 的正式卡片。卡片、未被其他卡片共享的原始采集记录及来源归档会一并移入 `storage/trash/`；阅览页的“回收站”可查看条目，并逐条恢复或永久清理，支持搜索和分页。恢复前核对目标路径与文件校验值，不覆盖已存在内容；恢复时将卡片和独占来源移回原位，重建本地图谱并同步完整 LightRAG 卡片集，索引完成后才从回收站移出。任何一步失败都回滚并核对图谱与索引；无法回滚时保留待恢复状态，允许重试。共享来源保留。删除期间更新本地图谱，只有 LightRAG 新索引成功后才算完成；失败需恢复卡片和已移动来源。永久清理时同时删除含目标卡片的非活动 LightRAG 快照，保留当前活动索引及其他快照，并保留不含正文的删除审计记录。
 - “清空回收站”优先于尚未开始的写入队列任务；当前正在运行的事务完成后立即清空，不必等待后续排队删除。清空开始时重新收集可清理条目，因此也会包含当前事务刚完成移入回收站的卡片。
 - 删除事务持有项目写入锁，校验页面版本与本地文件一致后，先重建本地图谱，再按完整卡片语料重建 LightRAG 快照。某卡片的边会移除；只有它引用的实体会消失，其他卡片继续引用的共享实体及其证据保留。LightRAG 新快照成功并确认卡片清单一致后才报告删除完成；失败则恢复原卡片并重建本地图谱，上一份可用索引由适配层保留。
 - MCP 已通过 `codex mcp add` 注册为 `my_ai_memory`。重新打开 Codex 聊天以加载工具；换目录或重建环境后，可执行 `scripts/register-mcp.ps1` 重新注册。
-- 嵌入模型为 BGE-M3，1024 维，当前已下载完成。下载记录在 `storage/runtime/download-status.txt`，完成后生成 `storage/runtime/download.complete`。
+- 嵌入模型为 BGE-M3，1024 维；`start.cmd` 会在模型缺失时自动下载。
 
 本机需要 Python 3.10+、Git 和 Docker Desktop。安装依赖见前文；LightRAG 固定使用官方 v1.5.7 镜像，附加本项目适配入口 `deploy/lightrag/codex_server.py`，默认仅监听本机。
 
@@ -164,7 +193,8 @@ Codex 核对输出属于原帖而非回复，检查作者、发布时间、正�
 4. `finish_capture`：核对完成后发布卡片并保留原始采集记录。
 5. `submit_curated_knowledge`：默认预览，`apply: true` 才提交。
 6. `knowledge_status`：确认入库任务 `processed`；queued/processing 不代表完成。
-7. `search_knowledge`：Codex 提供检索问题和高层主题、实体关键词，取回文档片段、关系和引用，然后由 Codex 回查原文并回答。
+7. 如用户要在阅览网页看到新卡片，索引成功后运行 `scripts/memory.py reader prepare` 更新独立的本机阅读快照；索引完成不代表阅览快照已更新。
+8. `search_knowledge`：Codex 提供检索问题和高层主题、实体关键词，取回文档片段、关系和引用，然后由 Codex 回查原文并回答。
 
 MCP 不会反过来调用 Codex，也不读取 Codex 登录令牌。文档理解、提取关系和最终生成答案都在当前 Codex 会话中完成；后台只有下载与嵌入计算。
 
@@ -197,7 +227,7 @@ WebUI 用于查看已入库文档和 LightRAG 图谱。其自动上传、关系�
 
 ## 7. 预览、备份与当前状态
 
-`memory.py graph` 导出正式卡片和独立本地图谱预览到 `storage/graph/index.html`。由 `start.cmd` 提供的本机阅览服务在 `http://127.0.0.1:8762` 展示该页，并提供受校验的删除及独立页面式回收站（支持搜索、分页、恢复和逐条或全部清理）；恢复会校验原位置，重建本地图谱并同步完整 LightRAG 卡片集，成功后才从回收站移出，失败回滚并核对索引；删除任务状态保存在 `storage/delete-jobs/`，审计记录保存在 `storage/deletion-log.jsonl`。永久清理会移除回收站中的卡片和已收纳来源，以及含这些卡片的非活动 LightRAG 快照；当前活动索引、其他快照和不含正文的审计记录保留。正式 LightRAG 图谱由同一份关系数据加嵌入索引构建，不再由后台模型二次抽取。
+`memory.py graph` 将正式卡片关系数据导出到 `storage/graph/graph.json`，仅用于重建和核对。统一阅览服务由 `start.cmd` 在 `http://127.0.0.1:8763` 提供卡片浏览、受校验的删除及回收站（支持搜索、分页、恢复和逐条或全部清理）；恢复会校验原位置，重建本地图谱并同步完整 LightRAG 卡片集，成功后才从回收站移出，失败回滚并核对索引；删除任务状态保存在 `storage/delete-jobs/`，审计记录保存在 `storage/deletion-log.jsonl`。永久清理会移除回收站中的卡片和已收纳来源，以及含这些卡片的非活动 LightRAG 快照；当前活动索引、其他快照和不含正文的审计记录保留。正式 LightRAG 图谱由同一份关系数据加嵌入索引构建，不再由后台模型二次抽取。
 
 `storage/` 和 `.venv/` 不提交 Git。Markdown 由 Git 保存；实际代码、媒体、嵌入模型和索引需另外备份整个 `storage/`。单独克隆知识库不能恢复它们。
 

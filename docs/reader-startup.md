@@ -1,0 +1,67 @@
+# 知识库阅览与更新
+
+## 启动
+
+```powershell
+# 快速打开已准备的知识库副本
+.\start.cmd
+
+# 显式运行资料校验、归档恢复、图谱和 LightRAG 更新，并准备新的阅览副本
+.\start.cmd update
+
+# 停止阅览、更新服务和 LightRAG
+.\start.cmd stop
+```
+
+`start.cmd` 只校验本机阅读快照并启动阅览网页，不连接 Docker、不恢复归档、不重建索引。没有可用快照时，先运行 `scripts/memory.py reader prepare`，或显式执行 `start.cmd update`。
+
+阅览网页固定在 `http://127.0.0.1:8763`。资料更新服务只监听本机 `127.0.0.1:8762`，不提供网页；远程访问仍只通过 Tailscale Serve 暴露 8763，不使用 Funnel 或 `0.0.0.0`。`start.cmd stop` 是统一停止入口。
+
+`start.cmd update` 完成索引后会校验并切换新的本机阅读快照，失败时保留上一份有效快照。Inbox 按 [内容工作流](content-workflow.md) 处理。
+
+## 阅读状态与删除
+
+阅读页显式写入的已读/未读、卡片移入回收站请求和永久清理请求，使用 `storage/state/events/` 中的统一生命周期事件。删除卡片和永久清理均需二次确认。事件到达更新服务后，按稳定 `card_id` 定位当前卡片版本并自动进入既有事务队列；不会因卡片版本变化而转人工复核。永久清理保持终态。已知删除事件到达阅览端后立即屏蔽对应卡片；未收到事件的离线设备仍可能保留旧副本。
+
+更新事务保留来源共享判断、关联引用清理、图谱与完整 LightRAG 索引校验、回滚和持久回执。状态事件和设备回执可随现有 `storage/state/` 同步；锁、运行队列和 `storage/trash/` 不同步。跨设备结果以各设备回执为准。
+
+## 阅读副本
+
+```powershell
+.\.venv\Scripts\python.exe scripts/memory.py reader status
+.\.venv\Scripts\python.exe scripts/memory.py reader prepare
+.\.venv\Scripts\python.exe scripts/memory.py reader start
+```
+
+`reader prepare` 将正式卡片、图谱和已归档来源复制到 `storage/read-releases/`，校验后原子切换活动快照；不抓取网络、不处理 Inbox、不建索引、不提交或推送 Git。`reader start` 在前台启动同一个网页和只读查询 API，Ctrl+C 停止。
+
+本机浏览与文字筛选使用快照，不依赖 LightRAG。语义搜索要求 LightRAG 活动索引与快照的卡片路径、SHA 和 revision 相符；不匹配时不自动重建索引。
+
+## 私有远程访问
+
+统一阅览网页只监听 `127.0.0.1:8763`。远程访问通过 Tailscale Serve HTTPS 代理，并校验本机 `storage/runtime/reader-access.json` 中的准确 `serve_host` 和 `allowed_users`。配置格式：
+
+```json
+{
+  "schema_version": 1,
+  "serve_host": "device.tailnet.ts.net",
+  "allowed_users": ["user@example.com"]
+}
+```
+
+先启动阅览，再运行 `tailscale serve --bg 8763`。应用要求 Tailscale 注入的用户身份和匹配的 HTTPS Origin；普通 Tailscale IP 上的 HTTP 请求不开放。
+
+## 阅读 API 与 MCP
+
+| 请求 | 功能 |
+| --- | --- |
+| `GET /api/v1/status` | 阅读快照状态 |
+| `GET /api/v1/cards` | 搜索、分类和分页 |
+| `GET /api/v1/cards/{card_id}` | 卡片和来源信息 |
+| `GET /api/v1/graph` | 图谱节点和关系 |
+| `GET /api/v1/sources/{source_id}` | 快照中的归档来源 |
+| `POST /api/v1/search` | LightRAG 只读检索 |
+| `GET/POST /api/v1/reading-state` | 读取或显式修改已读状态 |
+| `POST /api/v1/delete-request` | 提交已确认的移入回收站或永久清理请求 |
+
+独立只读 MCP 使用 `scripts/register-mcp.ps1 -Role reader`。它提供知识状态、卡片列表/读取、归档正文、搜索和阅读状态工具；删除请求只通过阅览网页执行。

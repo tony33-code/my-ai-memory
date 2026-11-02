@@ -20,16 +20,7 @@ discovery_urls:
 
 # LiquidAI LFM3 Hugging Face 模型集合
 
-## Source
-
-- URL: https://huggingface.co/collections/LiquidAI/lfm3
-- Publisher: LiquidAI 官方 Hugging Face 账号集合页
-- Capture record: tools/2026-10-28-090429.md
-- Local page archive: storage/web/web-56ca43a9b1429bda4c92/0e2b4a9c6e92f5e7/content.md
-- Checked: 2026-10-28
-- Access: 集合页已读取并保存 HTML 与提取文本；未下载模型权重
-
-## Source Content
+## 内容
 
 集合页自述为 LFM3 基础模型和后训练模型集合，并链接 LiquidAI 的 LFM3 介绍文章。2026-10-28 页面列出以下七个条目：
 
@@ -45,29 +36,34 @@ discovery_urls:
 
 集合页还为部分模型列出 GGUF、ONNX、MLX、FP8 或 NVFP4 变体链接。条目数、下载量、点赞数和更新时间会变化，本卡记录的是页面归档时看到的内容，不作为当前状态保证。
 
-## Verified Facts
+## 核实结果
 
 - 归档页面文字将该集合描述为 LFM3 base 与 post-trained models；七个模型仓库及页面任务标签均来自该集合页。
 - 页面链接了 LiquidAI 的 LFM3 介绍文章，但本次没有打开该文章或逐个审阅模型卡。
 - 本归档包含集合页原始 HTML 和正文提取，不包含模型文件、推理代码或页面引用的外部图片。
 
-## Analysis
+## 判断
 
 该集合展示了一个文本生成模型和视觉/音频/Omni 等不同任务标签的模型分支。仅从集合页的任务标签不能推断模型的质量、硬件要求、许可证或适用场景；这些需要回查各自模型卡和许可证。
 
-## Unknowns and Limits
+## 限制
 
 - 未核实七个仓库当前 revision、模型卡细节、许可证、量化文件可用性或硬件要求。
 - 未下载权重、运行推理或比较不同变体。
 - Hugging Face 集合页可能变动；条目、指标和更新时间仅代表 2026-10-28 的抓取快照。
 
-## Relation to My Research
+## 相关项目
 
-- 与 llm/ 下的模型部署和本地推理资料相关；本卡只是官方集合目录快照。
+- 与 llm/ 下的模型部署和本地推理资料相关；这是官方集合页的快照。
 
-## Next Actions
+## 来源
 
-- [ ] 选定具体模型后，单独审阅其模型卡、许可证、推理依赖和硬件要求，再决定是否下载。
+- URL: https://huggingface.co/collections/LiquidAI/lfm3
+- Publisher: LiquidAI 官方 Hugging Face 账号集合页
+- Capture record: tools/2026-10-28-090429.md
+- Local page archive: storage/web/web-56ca43a9b1429bda4c92/0e2b4a9c6e92f5e7/content.md
+- Checked: 2026-10-28
+- Access: 集合页已读取并保存 HTML 与提取文本；未下载模型权重
 
 ## Knowledge Graph
 
@@ -96,6 +92,3 @@ discovery_urls:
 ~~~
 
 
-## Capture Provenance
-
-- `llm/2026-10-28-090429.md`

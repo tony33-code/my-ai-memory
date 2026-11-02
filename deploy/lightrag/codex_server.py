@@ -86,6 +86,7 @@ class Retrieval(BaseModel):
     hl_keywords: list[str] = Field(default_factory=list, max_length=30)
     ll_keywords: list[str] = Field(default_factory=list, max_length=30)
     top_k: int = Field(default=10, ge=1, le=50)
+    expected_revision: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
 
 
 def payload_for(documents):
@@ -281,16 +282,17 @@ async def search(request: Retrieval):
                         top_k=request.top_k, chunk_top_k=request.top_k, enable_rerank=False,
                         max_total_tokens=6000, max_entity_tokens=1500, max_relation_tokens=2000)
     async with lock:
+        if request.expected_revision is not None and active_manifest.get("revision") != request.expected_revision:
+            raise HTTPException(409, "The requested reader index is no longer active")
         result = await proxies[0].target.aquery_data(request.query, params)
-    # Upstream normalizes file paths to basenames. Stable card IDs prevent
-    # cross-category filename collisions; restore canonical paths for Codex.
-    sources = {d["id"] + ".md": d["path"] for d in active_manifest.get("documents", [])}
-    for records in result.get("data", {}).values():
-        if isinstance(records, list):
-            for record in records:
-                if isinstance(record, dict) and record.get("file_path") in sources:
-                    record["file_path"] = sources[record["file_path"]]
-    return {**result, "answer_producer": "codex", "generation_enabled": False, "revision": active_manifest.get("revision")}
+        # Keep results, canonical sources and revision pinned to the same generation.
+        sources = {d["id"] + ".md": d["path"] for d in active_manifest.get("documents", [])}
+        for records in result.get("data", {}).values():
+            if isinstance(records, list):
+                for record in records:
+                    if isinstance(record, dict) and record.get("file_path") in sources:
+                        record["file_path"] = sources[record["file_path"]]
+        return {**result, "answer_producer": "codex", "generation_enabled": False, "revision": active_manifest.get("revision")}
 
 
 if __name__ == "__main__":

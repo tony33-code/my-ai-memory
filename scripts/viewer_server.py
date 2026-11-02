@@ -11,31 +11,67 @@ import shutil
 import sys
 import threading
 import time
+import uuid
 from collections import deque
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path, PurePosixPath
+from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from aimemory.common import CATEGORIES, digest, document, inside, json_write, now, relative
+from aimemory.common import CATEGORIES, contains_reference, digest, document, inside, json_write, mutation, now, relative
 from aimemory.deletion_cleanup import prune_card_references, restore_card_references, stale_page_snapshots
 from aimemory.graph import cards, curated_documents, export_graph, index_status, sync, wait_for_index
+from aimemory.reader import Snapshot, SnapshotUnavailable, file_sha256, purge_snapshots, source_entries, status as reader_status
+from aimemory import reading_state, state_manager, state_store
 
 HOST = "127.0.0.1"
 PORT = 8762
-API_VERSION = 6
+API_VERSION = 7
 TRASH = ROOT / "storage/trash"
 JOBS = ROOT / "storage/delete-jobs"
 AUDIT_LOG = ROOT / "storage/deletion-log.jsonl"
 LOCK_PATH = ROOT / "storage/.memory.lock"
 JOB_LOCK = threading.Lock()
+AUDIT_LOCK = threading.Lock()
 QUEUE_CONDITION = threading.Condition()
 PENDING_JOBS = deque()
 QUEUE_WORKER = None
 ACTIVE_QUEUE_JOB = None
+
+
+def tailscale_access(root):
+    path = Path(root) / 'storage/runtime/reader-access.json'
+    try:
+        if path.is_symlink() or not path.is_file():
+            return None
+        value = json.loads(path.read_text(encoding='utf-8'))
+        if not isinstance(value, dict):
+            return None
+        host, users = value.get('serve_host'), value.get('allowed_users')
+        if (set(value) != {'schema_version', 'serve_host', 'allowed_users'} or value.get('schema_version') != 1 or
+                not isinstance(host, str) or not re.fullmatch(r'[a-z0-9.-]+\.ts\.net', host) or
+                not isinstance(users, list) or not users or
+                any(not isinstance(user, str) or not re.fullmatch(r'[^\s@]+@[^\s@]+', user) for user in users)):
+            return None
+        return host, frozenset(user.lower() for user in users)
+    except (OSError, ValueError, TypeError):
+        return None
+
+
+def source_catalog(documents):
+    catalog = {}
+    for card in documents:
+        sources = []
+        for entry in source_entries(ROOT, card):
+            source_id = digest(entry['path'])[:32]
+            sources.append({'id': source_id, 'name': entry['name']})
+            catalog.setdefault(source_id, entry)
+        card['sources'] = sources
+    return catalog
 
 
 def title_from(text: str, path: Path) -> str:
@@ -68,11 +104,17 @@ def relation_impact(root: Path, card_path: str) -> dict:
 
 
 def append_audit(event: dict) -> None:
-    AUDIT_LOG.parent.mkdir(parents=True, exist_ok=True)
-    with AUDIT_LOG.open("a", encoding="utf-8", newline="\n") as stream:
-        stream.write(json.dumps(event, ensure_ascii=False, separators=(",", ":")) + "\n")
-        stream.flush()
-        os.fsync(stream.fileno())
+    with AUDIT_LOCK:
+        AUDIT_LOG.parent.mkdir(parents=True, exist_ok=True)
+        with AUDIT_LOG.open("a", encoding="utf-8", newline="\n") as stream:
+            stream.write(json.dumps(event, ensure_ascii=False, separators=(",", ":")) + "\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+
+
+def append_audit_once(event: dict) -> None:
+    with AUDIT_LOCK:
+        state_manager.append_audit_once(ROOT, event, AUDIT_LOG)
 
 
 def persist_job(job: dict) -> None:
@@ -90,6 +132,12 @@ def set_job(jobs: dict, job_id: str, **updates) -> dict:
         # The canonical transaction and its trash manifest remain authoritative.
         pass
     return job
+
+
+def retry_at_for_sync_job(job: dict) -> str:
+    attempt = max(1, int(job.get("sync_attempt", 1)))
+    delay = min(300, 5 * 2 ** min(attempt - 1, 6))
+    return (datetime.now(timezone.utc) + timedelta(seconds=delay)).isoformat()
 
 
 
@@ -285,7 +333,8 @@ def reference_cleanup_allows_hash_refresh(card_path: str, previous_sha: str, cur
     return False
 
 
-def validate_delete_request(payload: dict) -> tuple[Path, dict, str]:
+def validate_delete_request(payload: dict, expected_card_id: str | None = None,
+                            allow_unpublished: bool = False) -> tuple[Path, dict, str]:
     card_path = payload.get("path")
     if not isinstance(card_path, str):
         raise ValueError("缺少知识卡片路径")
@@ -296,7 +345,9 @@ def validate_delete_request(payload: dict) -> tuple[Path, dict, str]:
     if target.parent.parent.resolve() != ROOT.resolve() or not target.is_file():
         raise ValueError("知识卡片不存在或路径无效")
     meta, body = document(target)
-    if meta.get("record_kind") != "knowledge_card" or meta.get("status") != "processed" or meta.get("graph_include") is not True:
+    if meta.get("record_kind") != "knowledge_card" or (expected_card_id and meta.get('card_id') != expected_card_id):
+        raise ValueError("删除请求的稳定卡片身份与当前文件不匹配")
+    if not allow_unpublished and (meta.get("status") != "processed" or meta.get("graph_include") is not True):
         raise ValueError("该文件不是当前已入库的正式知识卡片，不能从阅览页删除")
     actual_digest = digest(target.read_bytes())
     if payload.get("sha256") != actual_digest:
@@ -310,7 +361,8 @@ def validate_delete_request(payload: dict) -> tuple[Path, dict, str]:
 
 def card_provenance_items(card_path: str, meta: dict, body: str) -> tuple[list[dict], list[str]]:
     """Return exclusive local capture/archive paths that can move with a card."""
-    known_cards = cards(ROOT)
+    # Peer tombstones hide cards immediately, but their not-yet-moved files still share sources.
+    known_cards = cards(ROOT, include_blocked=True)
     other_cards = [card for card in known_cards if card["path"] != card_path]
     shared_manifests = {
         str(manifest)
@@ -500,9 +552,16 @@ def inactive_snapshots_with_cards(card_paths: set[str]) -> list[Path]:
     active_docs = active_documents(active)
     if (status.get("job") or {}).get("status") in ("queued", "processing"):
         raise RuntimeError("LightRAG 索引仍在切换，暂不能清理回收站")
+    index_root = ROOT / "storage/lightrag/codex_index"
+    active_generation = active.get("generation")
     if any(path in active_docs for path in card_paths):
         raise RuntimeError("活动 LightRAG 索引仍包含待清理卡片，已停止永久清理")
-    index_root = ROOT / "storage/lightrag/codex_index"
+    if active_generation:
+        active_path = inside(index_root, active_generation)
+        if active_path.parent.resolve() != index_root.resolve() or active_path.is_symlink():
+            raise ValueError("活动 LightRAG 快照路径无效")
+        if contains_reference(active_path, card_paths):
+            raise RuntimeError("活动 LightRAG 索引仍引用待清理卡片，已停止永久清理")
     matches = []
     if not index_root.exists():
         return matches
@@ -517,7 +576,7 @@ def inactive_snapshots_with_cards(card_paths: set[str]) -> list[Path]:
         except (OSError, json.JSONDecodeError):
             continue
         docs = {entry.get("path") for entry in manifest.get("documents", []) if isinstance(entry, dict)}
-        if docs.intersection(card_paths):
+        if docs.intersection(card_paths) or contains_reference(generation, card_paths):
             matches.append(generation)
     return matches
 
@@ -531,6 +590,8 @@ def run_purge(jobs: dict, job_id: str, manifest_paths: list[Path] | None, lock_s
             set_job(jobs, job_id, status="completed", message="回收站为空", purged=[], total=0)
             return
         card_paths = set()
+        purge_items = []
+        purge_records = []
         for manifest_path in manifest_paths:
             manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
             card_path = manifest.get("source_path", "")
@@ -538,8 +599,39 @@ def run_purge(jobs: dict, job_id: str, manifest_paths: list[Path] | None, lock_s
             if len(parsed.parts) != 2 or parsed.parts[0] not in CATEGORIES or parsed.suffix != ".md":
                 raise ValueError("回收站卡片路径无效，已停止永久清理")
             card_paths.add(parsed.as_posix())
+            if manifest.get('status') != 'completed':
+                raise ValueError('Only completed trash transactions may be purged')
+            if not manifest.get('card_id'):
+                old_meta, _ = document(inside(ROOT, manifest['trash_path']))
+                manifest['card_id'] = old_meta.get('card_id')
+            purge_event = state_manager.transaction_event(ROOT, jobs[job_id], manifest, 'purged')
+            state_manager.validate_effect(ROOT, purge_event)
+            purge_items.append({'event': purge_event, 'acknowledge': True,
+                                'local_event': not jobs[job_id].get('sync_event_id')})
+            purge_records.append({"id": manifest.get("id"), "status": "permanently_purged",
+                                  "title": manifest.get("title"), "source_path": card_path,
+                                  "source_items": manifest.get("source_items", []), "purged_at": now()})
         set_job(jobs, job_id, status="purging", message="正在核对活动索引和历史快照…")
         stale_snapshots = inactive_snapshots_with_cards(card_paths)
+        reader_paths = []
+        for old_manifest in (ROOT / 'storage/read-releases').glob('*/manifest.json'):
+            old = json.loads(old_manifest.read_text(encoding='utf-8'))
+            if any(d['path'] in card_paths for d in old.get('documents', [])):
+                reader_paths.append(old_manifest.parent)
+        audit_records = list(purge_records)
+        if stale_snapshots:
+            audit_records.append({"id": job_id, "status": "inactive_index_snapshots_purged",
+                                  "card_paths": sorted(card_paths),
+                                  "generations": [path.name for path in stale_snapshots], "at": now()})
+        witness = {'items': purge_items, 'card_paths': sorted(card_paths),
+                   'absent_paths': [relative(ROOT, path) for path in
+                                    [*(p.parent for p in manifest_paths), *stale_snapshots, *reader_paths]],
+                   'source_absent': sorted(card_paths), 'audit_records': audit_records,
+                   'purged': purge_records,
+                   'cleaned_snapshots': [path.name for path in stale_snapshots]}
+        witness_path = ROOT / 'storage/runtime/state-purge-outbox' / (job_id + '.json')
+        json_write(witness_path, witness)
+        cleaned_reader_snapshots = purge_snapshots(ROOT, card_paths)
         set_job(jobs, job_id, status="purging", message=f"正在永久清理 {len(manifest_paths)} 个回收站条目")
         for manifest_path in manifest_paths:
             if not manifest_path.is_file():
@@ -550,16 +642,9 @@ def run_purge(jobs: dict, job_id: str, manifest_paths: list[Path] | None, lock_s
             operation_dir = inside(ROOT, manifest_path.parent)
             if operation_dir.parent.resolve() != TRASH.resolve():
                 raise ValueError("回收站条目路径无效")
-            item = {"id": manifest.get("id"), "title": manifest.get("title"),
-                    "source_path": manifest.get("source_path"),
-                    "source_items": manifest.get("source_items", []),
-                    "purged_at": now()}
+            item = next(record for record in purge_records if record["id"] == manifest.get("id"))
             shutil.rmtree(operation_dir)
             purged.append(item)
-            try:
-                append_audit({"id": job_id, "status": "permanently_purged", **item})
-            except OSError:
-                pass
             set_job(jobs, job_id, status="purging", message=f"已清理 {len(purged)}/{len(manifest_paths)} 个条目",
                     purged=len(purged), total=len(manifest_paths))
         cleaned_snapshots = []
@@ -567,22 +652,24 @@ def run_purge(jobs: dict, job_id: str, manifest_paths: list[Path] | None, lock_s
             if generation.exists() and generation.parent.resolve() == (ROOT / "storage/lightrag/codex_index").resolve():
                 shutil.rmtree(generation)
                 cleaned_snapshots.append(generation.name)
-        if cleaned_snapshots:
-            try:
-                append_audit({"id": job_id, "status": "inactive_index_snapshots_purged",
-                              "card_paths": sorted(card_paths), "generations": cleaned_snapshots, "at": now()})
-            except OSError:
-                pass
+        state_manager.recover_outbox(ROOT, append_audit_once)
         set_job(jobs, job_id, status="completed",
-                message=f"已永久清理 {len(purged)} 个条目及 {len(cleaned_snapshots)} 个含有这些卡片的旧索引快照",
-                purged=purged, cleaned_snapshots=cleaned_snapshots, total=len(manifest_paths))
+                message=f"已永久清理 {len(purged)} 个条目及相关旧索引/阅览快照",
+                purged=purged, cleaned_snapshots=cleaned_snapshots,
+                cleaned_reader_snapshots=cleaned_reader_snapshots,
+                cleaned_index_snapshot_count=len(cleaned_snapshots),
+                cleaned_reader_snapshot_count=len(cleaned_reader_snapshots), total=len(manifest_paths))
     except Exception as error:
         try:
             append_audit({"id": job_id, "status": "purge_failed", "error": str(error),
                           "purged": purged, "at": now()})
         except OSError:
             pass
-        set_job(jobs, job_id, status="failed", message="回收站清理未完成", error=str(error), purged=purged)
+        outbox = ROOT / 'storage/runtime/state-purge-outbox' / (job_id + '.json')
+        retryable = bool(jobs[job_id].get('sync_event_id') and not outbox.exists())
+        retry_after = retry_at_for_sync_job(jobs[job_id]) if retryable else None
+        set_job(jobs, job_id, status="failed", message="回收站清理未完成", error=str(error),
+                purged=purged, sync_retryable=retryable, sync_retry_after=retry_after)
     finally:
         try:
             lock_stream.close()
@@ -755,6 +842,7 @@ def run_restore(jobs: dict, job_id: str, manifest_path: Path, lock_stream) -> No
     references_restored = False
     restore_started = False
     committed = False
+    materializing_token = None
     try:
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         if not isinstance(manifest, dict):
@@ -776,6 +864,10 @@ def run_restore(jobs: dict, job_id: str, manifest_path: Path, lock_stream) -> No
             selected = item["source"] if source_exists else item["trashed"]
             verify_restore_item(selected, item)
             restore_hashes[item["source_path"]] = item["restore_sha256"]
+        manifest['state_event'] = state_manager.transaction_event(ROOT, jobs[job_id], manifest, 'active')
+        state_manager.validate_effect(ROOT, manifest['state_event'])
+        manifest['state_acknowledge'] = True
+        materializing_token = state_manager.MATERIALIZING.set(frozenset([manifest['card_id']]))
         manifest.update({"status": "restoring", "restore_hashes": restore_hashes,
                          "restore_started_at": manifest.get("restore_started_at") or now(),
                          "restore_error": None})
@@ -807,10 +899,15 @@ def run_restore(jobs: dict, job_id: str, manifest_path: Path, lock_stream) -> No
         wait_for_index(ROOT, revision, expected)
         if expected_documents(ROOT) != expected:
             raise RuntimeError("索引构建期间卡片内容发生变化")
+        state_manager.validate_effect(ROOT, manifest['state_event'])
+        manifest['state_event'] = state_manager.finalize_event(jobs[job_id], manifest['state_event'])
         manifest.update({"status": "restored", "restored_at": now(),
                          "restore_revision": revision, "restore_error": None})
         json_write(manifest_path, manifest)
         committed = True
+        state_manager.commit_transaction(ROOT, jobs[job_id], manifest['state_event'])
+        if not jobs[job_id].get('sync_event_id'):
+            state_manager.observe_release(ROOT, revision, expected)
         event = {"id": job_id, "operation": "restore", "status": "completed",
                  "trash_id": manifest.get("id"), "title": manifest.get("title"),
                  "source_path": manifest.get("source_path"),
@@ -885,10 +982,16 @@ def run_restore(jobs: dict, job_id: str, manifest_path: Path, lock_stream) -> No
             set_job(jobs, job_id, status="completed",
                     message="恢复已完成；审计日志写入遇到问题", error=str(error))
         else:
+            retryable = bool(restore_started and recovery_complete and not committed and
+                             jobs[job_id].get("sync_event_id"))
+            retry_after = retry_at_for_sync_job(jobs[job_id]) if retryable else None
             set_job(jobs, job_id, status="failed" if recovery_complete else "recovery_required",
                     message="恢复未完成；" + ("条目已回到回收站，图谱与索引已核对" if recovery_complete else "自动回滚未完成，请检查条目状态"),
-                    error=str(error), path=(manifest or {}).get("source_path"))
+                    error=str(error), path=(manifest or {}).get("source_path"),
+                    sync_retryable=retryable, sync_retry_after=retry_after)
     finally:
+        if materializing_token is not None:
+            state_manager.MATERIALIZING.reset(materializing_token)
         try:
             lock_stream.close()
         finally:
@@ -906,7 +1009,12 @@ def run_delete(jobs: dict, job_id: str, payload: dict, lock_stream) -> None:
     manifest = None
     event = {"id": job_id, "started_at": now(), "path": payload.get("path")}
     try:
-        source, meta, title = validate_delete_request(payload)
+        sync_event_id = jobs[job_id].get('sync_event_id')
+        event = state_store.load(ROOT).get(sync_event_id) if sync_event_id else None
+        expected_card_id = event.get('object_id') if event else None
+        source, meta, title = validate_delete_request(
+            payload, expected_card_id=expected_card_id,
+            allow_unpublished=bool(sync_event_id))
         _, body = document(source)
         source_rel = relative(ROOT, source)
         impact = relation_impact(ROOT, source_rel)
@@ -915,7 +1023,9 @@ def run_delete(jobs: dict, job_id: str, payload: dict, lock_stream) -> None:
         set_job(jobs, job_id, status="moving", title=title, path=source_rel,
                 message=f"正在将知识卡片及 {len(provenance_items)} 项关联来源移入回收站", impact=impact)
         stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-        operation_dir = TRASH / f"{stamp}-{job_id[:8]}"
+        attempt = int(jobs[job_id].get("sync_attempt", 1))
+        retry_suffix = f"-{attempt}" if jobs[job_id].get("sync_event_id") and attempt > 1 else ""
+        operation_dir = TRASH / f"{stamp}-{job_id[:8]}{retry_suffix}"
         trashed = operation_dir / source_rel
         manifest_path = operation_dir / "deletion.json"
         operation_dir.mkdir(parents=True, exist_ok=False)
@@ -936,6 +1046,9 @@ def run_delete(jobs: dict, job_id: str, payload: dict, lock_stream) -> None:
             "shared_sources_retained": skipped_items,
             "reference_cleanup": [],
         }
+        manifest['state_event'] = state_manager.transaction_event(ROOT, jobs[job_id], manifest, 'trashed')
+        state_manager.validate_effect(ROOT, manifest['state_event'])
+        manifest['state_acknowledge'] = not jobs[job_id].get('sync_event_id') or jobs[job_id].get('sync_target') == 'trashed'
         json_write(manifest_path, manifest)
         reference_changes = prune_card_references(ROOT, source_rel)
         manifest["reference_cleanup"] = reference_changes
@@ -973,9 +1086,14 @@ def run_delete(jobs: dict, job_id: str, payload: dict, lock_stream) -> None:
         status = wait_for_index(ROOT, revision, expected)
         if expected_documents(ROOT) != expected:
             raise RuntimeError("本地卡片在索引构建期间发生变化，删除已回滚并重新对账")
+        state_manager.validate_effect(ROOT, manifest['state_event'])
+        manifest['state_event'] = state_manager.finalize_event(jobs[job_id], manifest['state_event'])
         manifest.update({"status": "completed", "index_revision": revision, "completed_at": now()})
         json_write(manifest_path, manifest)
         committed = True
+        state_manager.commit_transaction(ROOT, jobs[job_id], manifest['state_event'])
+        if not jobs[job_id].get('sync_event_id'):
+            state_manager.observe_release(ROOT, revision, expected)
         event.update({"status": "completed", "completed_at": now(), "impact": impact,
                       "trash_path": relative(ROOT, trashed), "source_items": manifest["source_items"],
                       "shared_sources_retained": skipped_items, "revision": revision})
@@ -1029,9 +1147,12 @@ def run_delete(jobs: dict, job_id: str, payload: dict, lock_stream) -> None:
         message = ("删除已完成；最终状态记录发生异常" if committed else
                    "删除未完成，知识卡片与索引已恢复" if recovery_complete else
                    "自动恢复未完成，请检查回收站清单")
+        retryable = bool(not committed and recovery_complete and jobs[job_id].get("sync_event_id"))
+        retry_after = retry_at_for_sync_job(jobs[job_id]) if retryable else None
         set_job(jobs, job_id, status="completed" if committed else "failed" if recovery_complete else "recovery_required",
                 message=message,
-                error=str(error), trash_path=relative(ROOT, trashed) if trashed else None)
+                error=str(error), trash_path=relative(ROOT, trashed) if trashed else None,
+                sync_retryable=retryable, sync_retry_after=retry_after)
     finally:
         try:
             lock_stream.close()
@@ -1044,6 +1165,7 @@ def archived_x_posts(card_relative: str):
     if target.parent.parent.resolve() != ROOT.resolve() or target.parent.name not in CATEGORIES or target.suffix != ".md" or not target.is_file():
         raise ValueError("不支持的知识卡片路径")
     metadata, card_body = document(target)
+    state_manager.assert_readable(ROOT, metadata.get('card_id'))
     if metadata.get("record_kind") != "knowledge_card" or metadata.get("status") != "processed" or metadata.get("graph_include") is not True:
         raise ValueError("原帖归档仅对已入库知识卡片开放")
 
@@ -1156,18 +1278,101 @@ class ViewerHandler(BaseHTTPRequestHandler):
         if self.client_address[0] not in ("127.0.0.1", "::1"):
             return False
         host = self.headers.get("Host", "").lower()
-        if host not in (f"{HOST}:{PORT}", f"localhost:{PORT}"):
+        port = self.server.server_port
+        if host not in (f"{HOST}:{port}", f"localhost:{port}"):
             return False
         origin = self.headers.get("Origin")
-        return origin in (None, f"http://{HOST}:{PORT}")
+        return origin in (None, f"http://{HOST}:{port}", f"http://localhost:{port}")
+
+    def authorized_request(self) -> bool:
+        if self.local_request():
+            return True
+        if self.client_address[0] != "127.0.0.1":
+            return False
+        access = getattr(self.server, "serve_access", None)
+        if not access:
+            return False
+        serve_host, allowed_users = access
+        host = self.headers.get("Host", "").lower().rstrip(".")
+        identity = self.headers.get("Tailscale-User-Login", "").strip().lower()
+        origin = self.headers.get("Origin")
+        origin_ok = origin == f"https://{serve_host}" or (self.command in ("GET", "HEAD") and origin is None)
+        return (host in (serve_host, f"{serve_host}:443") and identity in allowed_users and origin_ok)
+
+    def read_snapshot(self):
+        try:
+            return Snapshot(ROOT)
+        except SnapshotUnavailable as error:
+            self.send_json(503, {'error': str(error), 'status': 'reader_unavailable'})
+            return None
+
+    def send_source_file(self, target, source):
+        media_type = mimetypes.guess_type(source['name'])[0] or 'application/octet-stream'
+        if not (media_type.startswith(('image/', 'video/', 'audio/', 'text/')) or media_type == 'application/pdf'):
+            media_type = 'application/octet-stream'
+        if source['name'].lower().endswith(('.md', '.markdown')):
+            media_type = 'text/markdown; charset=utf-8'
+        self.send_response(200)
+        self.send_header('Content-Type', media_type)
+        self.send_header('Content-Length', str(source.get('size', target.stat().st_size)))
+        self.send_header('Cache-Control', 'no-store')
+        self.send_header('X-Content-Type-Options', 'nosniff')
+        self.send_header('Content-Security-Policy', "sandbox; default-src 'none'; style-src 'unsafe-inline'")
+        self.end_headers()
+        with target.open('rb') as stream:
+            for chunk in iter(lambda: stream.read(1024 * 1024), b''):
+                self.wfile.write(chunk)
 
     def do_GET(self):
-        if not self.local_request():
+        if not self.authorized_request():
             self.send_error(403)
             return
         parsed = urlsplit(self.path)
+        if parsed.path == '/api/v1/state':
+            try:
+                self.send_json(200, state_manager.overview(ROOT, consumer=True))
+            except (ValueError, OSError, KeyError) as error:
+                self.send_json(503, {'error': str(error)})
+            return
+        if parsed.path == '/api/v1/status':
+            self.send_json(200, reader_status(ROOT))
+            return
+        if parsed.path == '/api/v1/reading-state':
+            self.reading_state_request()
+            return
+        if parsed.path == '/api/v1/cards' or parsed.path.startswith('/api/v1/cards/') or parsed.path == '/api/v1/graph':
+            snapshot = self.read_snapshot()
+            if snapshot is None:
+                return
+            if parsed.path == '/api/v1/cards':
+                params = parse_qs(parsed.query)
+                query = params.get('q', [''])[0]
+                category = params.get('category', [''])[0]
+                try:
+                    page, size = int(params.get('page', ['1'])[0]), int(params.get('page_size', ['20'])[0])
+                except ValueError:
+                    self.send_json(400, {'error': 'Invalid pagination'})
+                    return
+                if len(query) > 2000 or page < 1 or not 1 <= size <= 100:
+                    self.send_json(400, {'error': 'Invalid pagination or query'})
+                    return
+                found = [card for card in snapshot.data['cards'] if
+                         (not category or card['path'].split('/')[0] == category) and
+                         query.casefold() in (card['text'] + card['path']).casefold()]
+                self.send_json(200, {'snapshot_id': snapshot.id, 'total': len(found), 'page': page,
+                                     'cards': found[(page - 1) * size:page * size]})
+            elif parsed.path == '/api/v1/graph':
+                self.send_json(200, {'snapshot_id': snapshot.id, 'nodes': snapshot.data['nodes'],
+                                     'edges': snapshot.data['edges']})
+            else:
+                card_id = unquote(parsed.path[len('/api/v1/cards/'):])
+                try:
+                    self.send_json(200, {'snapshot_id': snapshot.id, 'card': snapshot.card(card_id)})
+                except KeyError:
+                    self.send_json(404, {'error': 'Not found'})
+            return
         if parsed.path == "/api/health":
-            self.send_json(200, {"status": "ready", "viewer": True, "api_version": API_VERSION})
+            self.send_json(200, {"status": "ready", "producer": True, "api_version": API_VERSION})
             return
         if parsed.path == "/api/delete-status":
             job_id = parse_qs(parsed.query).get("id", [""])[0]
@@ -1195,17 +1400,39 @@ class ViewerHandler(BaseHTTPRequestHandler):
             self.send_json(200, {"entries": list_trash_entries()})
             return
         if parsed.path in ("/", "/index.html"):
-            target = ROOT / "storage/graph/index.html"
-            if not target.is_file():
-                self.send_error(404, "请先运行 memory.py graph 生成知识阅览页")
+            self.send_json(404, {"error": "This local service processes producer transactions; use the reader on port 8763."})
+            return
+        if parsed.path.startswith('/archive/source/'):
+            source_id = parsed.path[len('/archive/source/'):]
+            if not re.fullmatch(r'[a-f0-9]{32}', source_id):
+                self.send_json(404, {'error': 'Not found'})
                 return
-            body = target.read_bytes()
-            self.send_response(200)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
-            self.send_header("Content-Length", str(len(body)))
-            self.send_header("Cache-Control", "no-store")
-            self.end_headers()
-            self.wfile.write(body)
+            try:
+                source = source_catalog(cards(ROOT)).get(source_id)
+                if not source:
+                    self.send_json(404, {'error': 'Not found'})
+                    return
+                target = inside(ROOT, source['path'])
+                if source.get('sha256') and file_sha256(target) != source['sha256']:
+                    raise ValueError('Archived source checksum mismatch')
+                self.send_source_file(target, source)
+            except (ValueError, OSError, KeyError, TypeError) as error:
+                self.send_json(404, {'error': str(error)})
+            return
+        if parsed.path.startswith('/api/v1/sources/'):
+            source_id = parsed.path[len('/api/v1/sources/'):]
+            if not re.fullmatch(r'[a-f0-9]{32}', source_id):
+                self.send_json(404, {'error': 'Not found'})
+                return
+            snapshot = self.read_snapshot()
+            if snapshot is None:
+                return
+            try:
+                target, source = snapshot.source(source_id)
+            except KeyError:
+                self.send_json(404, {'error': 'Not found'})
+                return
+            self.send_source_file(target, source)
             return
         if parsed.path.startswith("/archive/media/"):
             raw = unquote(parsed.path[len("/archive/media/"):])
@@ -1255,6 +1482,7 @@ class ViewerHandler(BaseHTTPRequestHandler):
                 meta, _ = document(target)
                 if meta.get("record_kind") != "knowledge_card":
                     raise ValueError("来源不是正式知识卡片")
+                state_manager.assert_readable(ROOT, meta.get('card_id'))
                 body = target.read_bytes()
             except (ValueError, OSError):
                 self.send_error(404)
@@ -1268,12 +1496,44 @@ class ViewerHandler(BaseHTTPRequestHandler):
             return
         self.send_error(404)
 
+    def reading_state_request(self):
+        try:
+            reading_state.http_request(self, ROOT, {c['id'] for c in cards(ROOT)}, self.send_json)
+        except (ValueError, OSError):
+            self.send_json(503, {'error': 'Card inventory unavailable'})
+
     def do_POST(self):
-        if not self.local_request():
+        if not self.authorized_request():
             self.send_error(403)
             return
         parsed = urlsplit(self.path)
+        if parsed.path == '/api/v1/reading-state':
+            self.reading_state_request()
+            return
+        if parsed.path == '/api/v1/search':
+            if self.headers.get_content_type() != 'application/json':
+                self.send_json(415, {'error': 'JSON required'})
+                return
+            try:
+                length = int(self.headers.get('Content-Length', '0'))
+                if not 0 < length <= 32768:
+                    raise ValueError('Search body is empty or too large')
+                payload = json.loads(self.rfile.read(length))
+                if not isinstance(payload, dict) or set(payload) - {'query', 'high_level_keywords', 'low_level_keywords', 'top_k'}:
+                    raise ValueError('Unsupported search fields')
+                snapshot = self.read_snapshot()
+                if snapshot is None:
+                    return
+                self.send_json(200, snapshot.search(**payload))
+            except (ValueError, json.JSONDecodeError, UnicodeDecodeError) as error:
+                self.send_json(400, {'error': str(error)})
+            except (HTTPError, URLError, TimeoutError) as error:
+                self.send_json(503, {'error': f'LightRAG unavailable: {error}'})
+            return
         if parsed.path == "/api/shutdown":
+            if not self.local_request():
+                self.send_json(403, {"error": "Shutdown is available only from the local browser"})
+                return
             self.send_json(200, {"status": "stopping"})
             threading.Thread(target=self.server.shutdown, daemon=True).start()
             return
@@ -1343,13 +1603,129 @@ class ViewerHandler(BaseHTTPRequestHandler):
         self.send_json(202, public_job(job))
 
 
-def main():
-    load_persisted_jobs(ViewerHandler.jobs)
-    ensure_queue_worker(ViewerHandler.jobs)
-    server = ThreadingHTTPServer((HOST, PORT), ViewerHandler)
+def retry_purge_outboxes():
+    for witness_path in (ROOT / 'storage/runtime/state-purge-outbox').glob('*.json'):
+        witness = json.loads(witness_path.read_text(encoding='utf-8'))
+        if any(inside(ROOT, name).exists() for name in witness['source_absent']):
+            continue
+        try:
+            with mutation(ROOT):
+                paths = set(witness['card_paths'])
+                inactive_snapshots_with_cards(paths)  # Includes the active-index exclusion check.
+                purge_snapshots(ROOT, paths)
+                for name in witness['absent_paths']:
+                    target = inside(ROOT, name)
+                    allowed = (target.parent.resolve() in {
+                        TRASH.resolve(), (ROOT / 'storage/read-releases').resolve(),
+                        (ROOT / 'storage/lightrag/codex_index').resolve()})
+                    if not allowed or target.is_symlink():
+                        raise ValueError('Unsafe purge retry target')
+                    if target.exists():
+                        shutil.rmtree(target)
+                state_manager.recover_outbox(ROOT, append_audit_once)
+        except FileExistsError:
+            return
+
+
+def synchronize_states(jobs):
+    """Apply trusted peer lifecycle intents through the same local transaction queue."""
+    if LOCK_PATH.exists():
+        return
+    retry_purge_outboxes()
+    state_manager.recover_outbox(ROOT, append_audit_once)
+    receipts = state_store.receipts(ROOT)
+    with state_store.locked(ROOT):
+        device_id = state_store.device(ROOT)['device_id']
+    applied = receipts.get(device_id, {})
+    for row in state_store.business(ROOT):
+        if row['field'] == 'reading' and not row['sync_pending'] and row['event_id'] not in applied:
+            state_store.acknowledge(ROOT, row['event_id'])
+    for plan in state_manager.plan_lifecycle(ROOT):
+        if plan['status'] == 'waiting':
+            continue
+        if plan['status'] == 'action':
+            job_id = uuid.uuid5(uuid.NAMESPACE_URL, plan['event_id'] + ':' + plan['operation']).hex
+            with JOB_LOCK:
+                existing = dict(jobs.get(job_id) or {})
+            if existing:
+                legacy_failed = 'sync_retryable' not in existing and 'sync_attempt' not in existing
+                if (existing.get('status') != 'failed' or
+                        not (existing.get('sync_retryable') is True or legacy_failed) or
+                        plan['operation'] not in ('delete', 'restore', 'purge') or
+                        existing.get('sync_event_id') != plan['event_id']):
+                    continue
+                if plan['operation'] == 'purge' and (ROOT / 'storage/runtime/state-purge-outbox' / (job_id + '.json')).exists():
+                    continue
+                retry_after = existing.get('sync_retry_after')
+                try:
+                    if retry_after and datetime.fromisoformat(retry_after) > datetime.now(timezone.utc):
+                        continue
+                except (TypeError, ValueError):
+                    pass
+                task = queue_task_from_job(existing)
+                set_job(jobs, job_id, status='queued', sync_attempt=int(existing.get('sync_attempt', 1)) + 1,
+                        sync_retryable=False, sync_retry_after=None,
+                        message='正在重试应用另一台设备的最新状态', error=None)
+                enqueue_task(task, jobs)
+                continue
+            job = {'id': job_id, 'operation': plan['operation'], 'status': 'queued',
+                   'path': plan['path'], 'created_at': now(), 'updated_at': now(),
+                   'message': '正在应用另一台设备的最新状态', 'sync_event_id': plan['event_id'],
+                   'sync_target': plan['target'], 'sync_attempt': 1, 'sync_retryable': False,
+                   'queue_request': {'payload': plan['payload']}}
+            if plan['operation'] == 'purge':
+                job['queue_request']['manifest_paths'] = [relative(ROOT, trash_manifest_path(plan['payload']['id']))]
+            persist_job(job)
+            with JOB_LOCK:
+                jobs[job_id] = job
+            enqueue_task(queue_task_from_job(job), jobs)
+            continue
+        # Files already arrived via Git/previous work: verify the actual index before acknowledging.
+        try:
+            with mutation(ROOT):
+                expected = expected_documents(ROOT)
+                active = index_status(ROOT).get('active') or {}
+                if active.get('status') != 'processed' or active_documents(active) != expected:
+                    continue
+                if plan['status'] == 'verify_purged':
+                    if any(json.loads(p.read_text(encoding='utf-8')).get('card_id') == plan['card_id']
+                           and json.loads(p.read_text(encoding='utf-8')).get('status') not in ('restored', 'rolled_back')
+                           for p in TRASH.glob('*/deletion.json')):
+                        continue
+                    purge_snapshots(ROOT, {plan['path']})
+                    for generation in inactive_snapshots_with_cards({plan['path']}):
+                        shutil.rmtree(generation)
+                    event = state_store.load(ROOT).get(plan['event_id'])
+                    if event is None:
+                        continue
+                state_store.acknowledge(ROOT, plan['event_id'])
+        except (FileExistsError, OSError, ValueError):
+            continue
+
+
+def state_sync_worker(jobs):
+    while True:
+        try:
+            synchronize_states(jobs)
+        except Exception as error:
+            try:
+                json_write(ROOT / 'storage/runtime/state-sync.json', {'checked_at': now(), 'error': str(error)})
+            except OSError:
+                pass
+        time.sleep(5)
+
+
+def main(port=PORT):
+    server = ThreadingHTTPServer((HOST, port), ViewerHandler)
+    server.serve_access = tailscale_access(ROOT)
     server.daemon_threads = False
-    print(f"Knowledge viewer listening on http://{HOST}:{PORT}", flush=True)
     try:
+        state_manager.initialize(ROOT)
+        state_manager.recover_outbox(ROOT, append_audit_once)
+        load_persisted_jobs(ViewerHandler.jobs)
+        ensure_queue_worker(ViewerHandler.jobs)
+        threading.Thread(target=state_sync_worker, args=(ViewerHandler.jobs,), daemon=True).start()
+        print(f"Knowledge viewer listening on http://{HOST}:{port}", flush=True)
         server.serve_forever(poll_interval=0.5)
     except KeyboardInterrupt:
         pass
@@ -1358,4 +1734,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    import argparse
+    parser = argparse.ArgumentParser(description='Local producer transaction service')
+    parser.add_argument('--port', type=int, default=PORT)
+    main(parser.parse_args().port)

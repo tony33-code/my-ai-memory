@@ -93,6 +93,8 @@ def save_knowledge_card(path: str, content: str, replace_existing: bool = False)
             if not backup.exists():
                 write(backup, original)
         write(target, markdown(meta, match[2]))
+        from aimemory import state_manager
+        state_manager.observe_card(ROOT, target)
     return {"path": target.relative_to(ROOT).as_posix(), "status": "analyzing", "graph_include": False}
 
 
@@ -129,6 +131,29 @@ def search_knowledge(query: str, high_level_keywords: list[str] = [], low_level_
     if not 1 <= top_k <= 50:
         raise ValueError("top_k must be between 1 and 50")
     return retrieve(query, high_level_keywords, low_level_keywords, top_k)
+
+
+@mcp.tool(annotations={'readOnlyHint': True})
+def get_state_status() -> dict:
+    """Unified business state and per-device application/queue status; a target is not proof of completion."""
+    from aimemory import state_manager
+    return state_manager.overview(ROOT)
+
+
+@mcp.tool(annotations={'readOnlyHint': True})
+def get_reading_states() -> dict:
+    """Read personal read/unread metadata without changing it."""
+    from aimemory import reading_state
+    return reading_state.get_states(ROOT, [c['id'] for c in curated_documents(ROOT)])
+
+
+@mcp.tool(annotations={'readOnlyHint': False, 'destructiveHint': False})
+def set_reading_state(card_id: str, is_read: bool, expected_version: str, request_id: str) -> dict:
+    """Explicit read/unread change only when requested; use UUID hex request_id and reuse it on retry. Latest server operation timestamp wins; never auto-mark after retrieval."""
+    from aimemory import reading_state
+    if card_id not in {c['id'] for c in curated_documents(ROOT)}:
+        raise ValueError('Card is not available')
+    return reading_state.set_state(ROOT, card_id, is_read, expected_version, request_id)
 
 
 if __name__ == "__main__":

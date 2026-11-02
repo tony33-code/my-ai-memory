@@ -21,7 +21,46 @@ discovery_urls:
 
 # 网页滚动动画术语与 Motion 参考
 
-## Source
+## 内容
+
+> 生怕你不知道 > 网页上那些滚动动画，其实都有专门的名字，直接报给 AI 比费力写提示词更好使！🤫
+>
+> 1️⃣ Scroll-triggered，滚进屏幕就自己播完，比如卡片淡入
+> 2️⃣ Scroll-linked，滚多少动多少，比如顶部的阅读进度条
+> 3️⃣ Parallax，背景比前景滚得慢
+> 4️⃣ Sticky，滚到顶就钉住，比如通讯录的字母标题
+> 5️⃣ Scroll Snap，一次停一屏
+> 6️⃣ Horizontal Scroll，往下滚，卡片横着走
+>
+> 下次跟 AI 说「导航栏用 Sticky，首屏背景做成 Parallax」就行！
+
+## 核实结果
+
+- 原帖显示作者为 @yupi996，发布时间显示为 2026-10-07 15:31；X 页面未提供可确认的时区信息。[原帖](https://x.com/yupi996/status/2107735426769551691?s=46)
+- 作者在[回复](https://x.com/yupi996/status/2107735427105075598)中推荐 Motion 文档。短链实际指向 [Motion React scroll animation](https://motion.dev/docs/react-scroll-animations)。该官方文档分别介绍 scroll-triggered 和 scroll-linked 动画，并提供 `whileInView`、`useScroll` 示例。
+
+
+## 判断
+
+- **判断：** 这组术语可把“滚动时希望界面怎么动”说得更明确，适合作为写给 AI 编程助手的意图标签。可靠实现仍需要补充目标元素、触发条件、滚动容器和重复/一次性行为等细节；这是根据原帖简述与 Motion 文档 API 示例作出的分析。
+- Motion 作者回复把术语引向可运行的官方 React 示例，有助于从概念提示转到具体 API。原帖本身没有代码，也没有展示效果评估。
+
+## 限制
+
+- 原帖显示时间的时区待核实。
+- 回复区只检查到首屏；“查看所有回复”要求登录，未导出完整评论。
+- 视频已保存且结构检查通过，但未进行解码播放校验。
+- `Scroll Snap`、`Horizontal Scroll` 等条目保留为作者的简要解释；尚未逐项对照各框架实现。
+
+## 相关项目
+
+- [Motion for React scroll animation docs](https://motion.dev/docs/react-scroll-animations)
+
+## 评论补充
+
+作者补充回复及一条观点性回复见 `storage/posts/x-2107735426769551691/comment-context.md`。未把观点性回复写成已验证事实。
+
+## 来源
 
 - X: https://x.com/yupi996/status/2107735426769551691?s=46
 - Author: 程序员鱼皮（@yupi996）
@@ -31,49 +70,6 @@ discovery_urls:
 - Archived post: `storage/posts/x-2107735426769551691/32995d98329fcf77/content.md`
 - Archived video: `storage/posts/x-2107735426769551691/32995d98329fcf77/media/1.mp4`
 - Video SHA256: `c8ef1cc9152f2e55946473d322b0d7c1cbd8969a46cdc0bf0eb94f6a88781cf4`
-
-## Original Post Content
-
-> 生怕你不知道 > 网页上那些滚动动画，其实都有专门的名字，直接报给 AI 比费力写提示词更好使！🤫
->
-> 1️⃣ Scroll-triggered，滚进屏幕就自己播完，比如卡片淡入  
-> 2️⃣ Scroll-linked，滚多少动多少，比如顶部的阅读进度条  
-> 3️⃣ Parallax，背景比前景滚得慢  
-> 4️⃣ Sticky，滚到顶就钉住，比如通讯录的字母标题  
-> 5️⃣ Scroll Snap，一次停一屏  
-> 6️⃣ Horizontal Scroll，往下滚，卡片横着走
->
-> 下次跟 AI 说「导航栏用 Sticky，首屏背景做成 Parallax」就行！
-
-## Verified Details
-
-- 原帖显示作者为 @yupi996，发布时间显示为 2026-10-07 15:31；X 页面未提供可确认的时区信息。[原帖](https://x.com/yupi996/status/2107735426769551691?s=46)
-- 作者在[回复](https://x.com/yupi996/status/2107735427105075598)中推荐 Motion 文档。短链实际指向 [Motion React scroll animation](https://motion.dev/docs/react-scroll-animations)。该官方文档分别介绍 scroll-triggered 和 scroll-linked 动画，并提供 `whileInView`、`useScroll` 示例。
-- X 视频 HLS 清单包含一个初始化片段和三个媒体片段；已保存并按清单顺序拼接，存档 manifest 标记附件完整。MP4 顶层 box 边界有效；本机无 ffmpeg/ffprobe，因此没有做解码或播放校验。
-
-## Analysis
-
-- **判断：** 这组术语可把“滚动时希望界面怎么动”说得更明确，适合作为写给 AI 编程助手的意图标签。可靠实现仍需要补充目标元素、触发条件、滚动容器和重复/一次性行为等细节；这是根据原帖简述与 Motion 文档 API 示例作出的分析。
-- Motion 作者回复把术语引向可运行的官方 React 示例，有助于从概念提示转到具体 API。原帖本身没有代码，也没有展示效果评估。
-
-## Unknowns and Limits
-
-- 原帖显示时间的时区待核实。
-- 回复区只检查到首屏；“查看所有回复”要求登录，未导出完整评论。
-- 视频已保存且结构检查通过，但未进行解码播放校验。
-- `Scroll Snap`、`Horizontal Scroll` 等条目保留为作者的简要解释；本卡未逐项对照各框架实现。
-
-## Related Projects
-
-- [Motion for React scroll animation docs](https://motion.dev/docs/react-scroll-animations)
-
-## Comment Context
-
-作者补充回复及一条观点性回复见 `storage/posts/x-2107735426769551691/comment-context.md`。未把观点性回复写成已验证事实。
-
-## Value
-
-中：术语列表简洁，作者回复提供了官方代码文档入口；适合作为提示词和后续查文档的索引，不能替代具体实现规格或测试。
 
 ## Knowledge Graph
 

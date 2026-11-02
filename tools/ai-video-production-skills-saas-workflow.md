@@ -4,14 +4,13 @@ status: processed
 created: 2026-10-08
 record_kind: knowledge_card
 card_id: ai-video-production-skills-saas-workflow
-subcategory: "AI 视频与动画制作"
+subcategory: AI 视频与动画制作
 graph_include: true
-summary: >-
-  原帖将 10 个视频制作 Skills 对应到 7 个 GitHub 仓库，并提出把它们组合成 SaaS 产品视频服务。归档核对发现部分功能描述不匹配且若干环节依赖云服务；服务获客和商业可行性尚未验证。
+summary: 原帖把 10 个视频制作 Skills 对应到 7 个 GitHub 项目，并建议组合成 SaaS 视频服务。核对发现部分功能描述与仓库不符，部分流程依赖云服务；商业可行性未验证。
 key_points:
-  - "清单覆盖 HTML 动效、剪辑、字幕、翻译、配音、录屏和素材生成等环节。"
-  - "固定版本 README/Skill 与原帖的部分描述不一致，存在重复仓库。"
-  - "推荐流程有 ElevenLabs、云端模型或认证依赖；收入建议属于作者经验。"
+- 清单涉及 HTML 动效、剪辑、字幕、翻译、配音、录屏和素材生成。
+- 原帖与固定版本项目文档有功能描述差异，清单中存在重复仓库。
+- 推荐流程依赖 ElevenLabs、云端模型或账号认证；收入建议只是作者经验。
 archive_manifests:
 - storage/repositories/heygen-com/hyperframes/versions/4d6b5be33bda39c5f4572fbe383a3f5f6e68e315/manifest.json
 - storage/repositories/browser-use/video-use/versions/43cfc566833548093455c9d4a46bd69913b7e552/manifest.json
@@ -31,68 +30,68 @@ repositories:
 - https://github.com/remotion-dev/skills
 discovery_urls:
 - https://x.com/xiaoying_eth/status/2108172059495022812?s=46
+- https://github.com/openai/codex
 ---
 
 # Codex 视频制作 Skills 清单与 SaaS 服务工作流
 
-## Source
-
-- X: https://x.com/xiaoying_eth/status/2108172059495022812?s=46（Inbox 原始 URL）
-- Author: 小樱💞｜实用工具分享（@xiaoying_eth）
-- Capture record: `tools/2026-10-08-230900-x-xiaoying-eth-95022812.md`
-- Checked: 2026-10-16
-- Access: 原帖正文、附图和页面可见回复已读取；评论区未完整导出
-- 附图 SHA256: `fcd32bb701549105cc6fb77dcdd6a05c481ee0818e2c6f3a0f1f60e0e1f83282`
-- 推文显示时间：2026-10-08 20:26；时区未显示
-
-## Original Post Content
+## 内容
 
 > 作者列出 10 个视频制作 Skills，称其覆盖 HTML 动效、视频剪辑、React 视频、字幕、翻译、配音、浏览器录屏和图像素材生成；随后建议将这些工具串成 SaaS 产品视频服务，并用免费样片联系独立开发者和小型 SaaS。
 
-完整原帖正文与附图保存在 `storage/posts/x-2108172059495022812/`；链接目标按固定 commit 核实如下。
+链接目标按归档版本逐一核对如下。
 
-## Verified Details
+## 补充内容
 
-以下能力均为对应 GitHub README 或 Skill 文件的自述，代码没有运行验证。
+- 可见页面只显示两条简短回复（“好文”“干起来”），没有技术补充。逐条链接及可见范围说明保存在 `storage/posts/x-2108172059495022812/comment-context.md`。
+- 原帖引用 Fred-New 于 2026-09-15 分享的 [Codex + Hyperframes 文章](https://x.com/Fred834567/status/2099667836088275433)。页面预览称作者曾尝试用该组合拆解一个抖音图书号视频；仅记录为其自述，本次未打开完整文章。
 
-| Repo | 固定 commit 内容与核对结果 |
+- 2026-10-31 的另一条 Inbox 记录直达同一仓库。固定归档版本的 README 将 Codex CLI 描述为在本机运行的编码 Agent，并列出 Windows PowerShell 安装以及 ChatGPT 计划或 API key 登录。这说明 Agent 的工具工作流可在本机运行；README 没有说明本地模型推理或 AMD GPU 加速，本机也未测试。[README](https://github.com/openai/codex/blob/6ae8b8aa7c608730d4315d59c5c081897ae02780/README.md)
+
+## 核实结果
+
+下列功能和依赖来自项目文档；代码没有运行验证。
+
+| 仓库 | 用途与核对结果 |
 | --- | --- |
-| [heygen-com/hyperframes](https://github.com/heygen-com/hyperframes) | README 称它把 HTML、CSS、媒体和可 seek 动画渲染为确定性 MP4；支持本地 CLI 与 Agent Skills，要求 Node.js 22+。已保存完整 LFS 文件的 commit 快照；未保存 Git 历史。 |
-| [browser-use/video-use](https://github.com/browser-use/video-use) | README/SKILL 称其可根据转录与画面辅助剪辑，使用 FFmpeg/PIL；转录流程依赖 ElevenLabs Scribe/API Key。原帖称该链接可由 Codex 使用，仓库安装提示也列出 Codex。 |
-| [remotion-dev/skills](https://github.com/remotion-dev/skills) | README 提供 Remotion 创建、预览、渲染、字幕、地图等 Agent Skills。原帖第 4 项的 `ffmpeg-skill` 仍指向同一仓库；固定 commit 的 README 与技能目录未发现该 Skill。 |
-| [ahkamboh/agent-caption](https://github.com/ahkamboh/agent-caption) | README/SKILL 自述提供本地视频与音频字幕、词级时间对齐和多语言处理；需 Python 3.10+、FFmpeg、约 4 GB 磁盘，模型首次运行时下载。离线/本地是仓库自述，未在本机运行。 |
-| [alwaysmavs/agent-skills](https://github.com/alwaysmavs/agent-skills) | README/SKILL 列出字幕翻译等三个 Skills；字幕流程依赖 Node.js 18+、FFmpeg/FFprobe、已认证 OO CLI、Fusion ASR 与 OO LLM 配置。原帖第 7 项 `video-dubbing`、第 8 项 `app-demo-agent` 重复指向字幕翻译 Skill；固定 commit 中未找到这两个 Skill。 |
+| [heygen-com/hyperframes](https://github.com/heygen-com/hyperframes) | 项目称它把 HTML、CSS、媒体和可 seek 动画渲染为确定性 MP4；支持本地 CLI 与 Agent Skills，要求 Node.js 22+。已保存完整 LFS 文件的 commit 快照；未保存 Git 历史。 |
+| [browser-use/video-use](https://github.com/browser-use/video-use) | 可根据转录与画面辅助剪辑，使用 FFmpeg/PIL；转录流程依赖 ElevenLabs Scribe/API Key。原帖称该链接可由 Codex 使用，仓库安装提示也列出 Codex。 |
+| [remotion-dev/skills](https://github.com/remotion-dev/skills) | 提供 Remotion 创建、预览、渲染、字幕和地图等 Agent Skills。原帖第 4 项的 `ffmpeg-skill` 仍指向同一仓库；仓库文档和技能目录中未找到该 Skill。 |
+| [ahkamboh/agent-caption](https://github.com/ahkamboh/agent-caption) | 提供本地视频与音频字幕、词级时间对齐和多语言处理；需 Python 3.10+、FFmpeg、约 4 GB 磁盘，模型首次运行时下载。离线/本地是仓库自述，未在本机运行。 |
+| [alwaysmavs/agent-skills](https://github.com/alwaysmavs/agent-skills) | 包含字幕翻译等三个 Skills；字幕流程依赖 Node.js 18+、FFmpeg/FFprobe、已认证 OO CLI、Fusion ASR 与 OO LLM 配置。原帖第 7 项 `video-dubbing`、第 8 项 `app-demo-agent` 重复指向字幕翻译 Skill；仓库中未找到这两个 Skill。 |
 | [mengto/skills](https://github.com/mengto/skills) | 链接直达 `browser-video-recording`：使用 Codex 浏览器截图并在本地渲染演示视频；要求 Python、Pillow、FFmpeg、FFprobe。它是截图序列渲染流程，可选接入原生录屏器。 |
 | [openai/codex](https://github.com/openai/codex) | 链接直达 Codex CLI 仓库内的 imagegen 示例 Skill。该文件说明默认使用内置图像工具；显式选择 CLI 回退时需 `OPENAI_API_KEY`。这是视觉素材环节，不是视频剪辑器。 |
 
-七个仓库均固定到 Inbox 处理时解析到的 commit；源码、README 与 commit SHA256 保存在 `storage/repositories/` 对应版本目录。HyperFrames 的 LFS 对象已单独抓取并校验，七份归档均不含 Git 历史。归档清单列于 Front Matter 的 `archive_manifests`。
 
-## Analysis
 
-- **判断：** 这 10 项映射到 7 个唯一仓库。第 4 项重复指向 Remotion Skills；第 7、8 项都重复指向 AlwaysMavs 的 `video-subtitle-translator`。固定 commit 的内容不支持原帖将它们分别描述为 FFmpeg 工具箱、视频配音和 App/SaaS Demo Agent。
+## 判断
+
+- **判断：** 这 10 项映射到 7 个唯一仓库。第 4 项重复指向 Remotion Skills；第 7、8 项都重复指向 AlwaysMavs 的 `video-subtitle-translator`。仓库实际内容不支持原帖将它们分别描述为 FFmpeg 工具箱、视频配音和 App/SaaS Demo Agent。
 - **判断：** 推荐组合可作为待试验的本地制作流程，但并非每一环都无云端依赖：`video-use` 使用 ElevenLabs；AlwaysMavs 字幕翻译依赖认证的 OO CLI 与 ASR/LLM；agent-caption 的本地运行要求则来自仓库自述。
 - **判断：** SaaS 获客和收入建议属于作者经验/建议。原帖未提供订单、转化率或收入证据；不能据此判断商业可行性。
 - 关联入门文章建议先固定项目目录和任务范围，写清输入、目标、约束与验收条件，审阅方案后再执行并手动检查产物；重复流程验证后再沉淀项目规则或 Skill，接插件和定时任务前先确认需求。以上是文章建议，不是本次对 Codex 功能的运行测试。
 - 原帖附带公众号文章 [《Codex：0 基础从入门到精通【附完整路线】》](https://mp.weixin.qq.com/s/7NNYtLY8ykFX7iCoraYyZQ)，作者为路飞 AI 研究员，页面显示 2026-10-08 20:00（河北）。Playwright 等待客户端渲染后读取到约 4,289 字正文，保存在 `storage/posts/x-2108172059495022812/linked-article.md`；文章配图和页面资源未保存。
 
-## Replies and Linked Context
+## 限制
 
-- 可见页面只显示两条简短回复（“好文”“干起来”），没有技术补充。逐条链接及可见范围说明保存在 `storage/posts/x-2108172059495022812/comment-context.md`。
-- 原帖引用 Fred-New 于 2026-09-15 分享的 [Codex + Hyperframes 文章](https://x.com/Fred834567/status/2099667836088275433)。页面预览称作者曾尝试用该组合拆解一个抖音图书号视频；仅记录为其自述，本次未打开完整文章。
-
-## Unknowns and Limits
-
-- 没有安装或运行这些 Skills；功能和依赖描述只代表固定 commit 中 README/SKILL 自述。
-- 该批仓库使用 commit 源码快照，保留了 HyperFrames 所需的 LFS 对象，但没有 Git 历史、分支及完整镜像。
+- 没有安装或运行这些 Skills；功能和依赖按仓库文档整理，未独立运行验证。
 - 微信文章可见正文已保存；原页面配图和外部资源未归档。推文发布时间的时区未确认；可见回复范围不代表全量评论。
 
-## Related Projects
+## 相关项目
 
 - HyperFrames、video-use、Remotion Agent Skills、agent-caption、AlwaysMavs Agent Skills、MengTo Skills、OpenAI Codex。
 
-## Value
+## 来源
 
-中：提供一份可复查的视频制作工具清单，并暴露三类链接与描述不匹配，及云端依赖与收入主张的边界。
+- X: https://x.com/xiaoying_eth/status/2108172059495022812?s=46（Inbox 原始 URL）
+- Author: 小樱💞｜实用工具分享（@xiaoying_eth）
+- Capture records:
+  - `tools/2026-10-08-230900-x-xiaoying-eth-95022812.md`
+  - `tools/2026-10-31-135353.md`（Codex CLI 仓库书签）
+- Checked: 2026-10-16（原帖与项目核对）；2026-11-02（Codex CLI 固定版本 README）
+- Access: 原帖正文、附图和页面可见回复已读取；评论区未完整导出
+- 附图 SHA256: `fcd32bb701549105cc6fb77dcdd6a05c481ee0818e2c6f3a0f1f60e0e1f83282`
+- 推文显示时间：2026-10-08 20:26；时区未显示
 
 ## Knowledge Graph
 
@@ -153,6 +152,11 @@ discovery_urls:
       "id": "workflow:codex-project-practice",
       "label": "Codex 项目练习与流程固化",
       "type": "workflow"
+    },
+    {
+      "id": "capability:local-coding-agent",
+      "label": "本机运行的编码 Agent",
+      "type": "capability"
     }
   ],
   "edges": [
@@ -274,6 +278,13 @@ discovery_urls:
       "relation": "作者建议先手工验证项目流程，再沉淀规则和 Skill、接入插件或排期",
       "status": "source_claim",
       "evidence": "https://mp.weixin.qq.com/s/7NNYtLY8ykFX7iCoraYyZQ"
+    },
+    {
+      "source": "repo:openai/codex",
+      "target": "capability:local-coding-agent",
+      "relation": "固定版本 README 将 Codex CLI 描述为在用户电脑运行，并给出本机安装方式",
+      "status": "source_claim",
+      "evidence": "https://github.com/openai/codex/blob/6ae8b8aa7c608730d4315d59c5c081897ae02780/README.md"
     }
   ]
 }

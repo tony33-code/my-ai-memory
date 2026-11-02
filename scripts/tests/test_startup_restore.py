@@ -72,21 +72,21 @@ class StartupRestoreTests(unittest.TestCase):
 
     def test_accepted_submission_waits_for_matching_processed_revision(self):
         states = [{'active': {'revision': 'old', 'status': 'processed'}, 'job': {'status': 'processing'}},
-                  {'active': {'revision': 'new', 'status': 'processed'}, 'job': {}}]
+                  {'active': {'revision': 'a' * 64, 'status': 'processed'}, 'job': {}}]
         with tempfile.TemporaryDirectory() as root, \
                 patch.object(graph, 'curated_documents', return_value=[]), \
-                patch.object(graph, 'api', return_value={'status': 'accepted_pending_processing', 'revision': 'new'}), \
+                patch.object(graph, 'api', return_value={'status': 'accepted_pending_processing', 'revision': 'a' * 64}), \
                 patch.object(graph, 'index_status', side_effect=states), \
                 patch.object(graph.time, 'sleep'):
-            self.assertEqual(graph.sync(root, True, wait=True)['revision'], 'new')
+            self.assertEqual(graph.sync(root, True, wait=True)['revision'], 'a' * 64)
 
     def test_failed_build_does_not_report_old_index_as_success(self):
         with tempfile.TemporaryDirectory() as root, \
                 patch.object(graph, 'curated_documents', return_value=[]), \
-                patch.object(graph, 'api', return_value={'revision': 'new'}), \
+                patch.object(graph, 'api', return_value={'revision': 'a' * 64}), \
                 patch.object(graph, 'index_status', return_value={
                     'active': {'revision': 'old', 'status': 'processed'},
-                    'job': {'revision': 'new', 'status': 'failed', 'error': 'embedding unavailable'}}):
+                    'job': {'revision': 'a' * 64, 'status': 'failed', 'error': 'embedding unavailable'}}):
             with self.assertRaisesRegex(ValueError, 'embedding unavailable'):
                 graph.sync(root, True, wait=True)
 

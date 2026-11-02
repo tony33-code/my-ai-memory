@@ -32,7 +32,7 @@ Syncthing 独立运行，建议使用系统登录自启动；首次配置的设�
 .\.venv\Scripts\python.exe scripts/storage_sync_index.py verify
 ```
 
-如果缺文件、出现冲突副本、未登记文件或哈希不同，启动会列出并停止，不改写清单；先完成文件同步或按后文明确接受合法变更，再重试。本机全部文件通过时允许离线使用，这不表示两台设备均已验收。首次在新设备仍需安装 Tailscale、Syncthing 并完成设备互信和文件夹共享，设备私钥和 API Key 不通过 Git 复制。
+如果缺文件、出现冲突副本、未登记文件或哈希不同，启动会列出并停止，不改写清单；先完成文件同步或按后文明确接受合法变更，再重试。本机全部文件通过时允许离线使用。首次在新设备仍需安装 Tailscale、Syncthing 并完成设备互信和文件夹共享，设备私钥和 API Key 不通过 Git 复制。
 
 启动完整输出保存在 `storage/startup-logs/start-*.log`，Syncthing 自身的运行日志由其应用管理。旧 `github-snapshot` 归档恢复时，原清单另存 `manifest.github-snapshot.json`，原 ZIP/解压文件保留；新清单只有通过 Git、LFS 和子模块检查才标为完整。LightRAG 等待当前提交版本成为 `processed`，失败保留旧活动索引，不将“接收成功”当作启动验收完成。
 

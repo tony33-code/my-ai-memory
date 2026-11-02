@@ -1,4 +1,4 @@
-﻿param([switch]$Open, [switch]$Log)
+﻿param([switch]$Open, [switch]$Log, [switch]$Producer)
 $ErrorActionPreference = 'Stop'
 $env:PYTHONUTF8 = '1'
 [Console]::OutputEncoding = New-Object Text.UTF8Encoding $false
@@ -11,6 +11,7 @@ if ($Log) {
     Write-Host "Startup log: $logPath"
     $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $PSCommandPath)
     if ($Open) { $arguments += '-Open' }
+    if ($Producer) { $arguments += '-Producer' }
     $ErrorActionPreference = 'Continue'
     & powershell.exe @arguments 2>&1 | ForEach-Object { $_.ToString() } | Tee-Object -FilePath $logPath
     exit $LASTEXITCODE
@@ -33,10 +34,47 @@ function Test-DockerReady {
 }
 
 try {
-    $setupScript = Join-Path $PSScriptRoot 'setup.ps1'
-    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $setupScript
-    if ($LASTEXITCODE -ne 0) { throw 'Python environment setup failed.' }
+    $setupRequired = $Producer -or -not (Test-Path -LiteralPath $python -PathType Leaf)
+    if (-not $setupRequired) {
+        & $python -c 'import yaml' 2>$null
+        $setupRequired = $LASTEXITCODE -ne 0
+    }
+    if ($setupRequired) {
+        $setupScript = Join-Path $PSScriptRoot 'setup.ps1'
+        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $setupScript
+        if ($LASTEXITCODE -ne 0) { throw 'Python environment setup failed.' }
+    }
 
+    if (-not $Producer) {
+        & $python (Join-Path $projectRoot 'scripts/memory.py') reader status | Out-Null
+        if ($LASTEXITCODE -ne 0) {
+            throw 'No verified reader snapshot is available. Prepare one with scripts/memory.py reader prepare, or run start.cmd update to update the library.'
+        }
+        . (Join-Path $PSScriptRoot 'reader_service_control.ps1')
+        Stop-KnownReaderService -Port 8763 -PythonPath $python
+        $readerUrl = 'http://127.0.0.1:8763'
+        $readerReady = $false
+        try {
+            $readerStatus = Invoke-RestMethod -Uri "$readerUrl/api/health" -TimeoutSec 2
+            $readerReady = $readerStatus.status -eq 'ready' -and $readerStatus.role -eq 'reader'
+        } catch { }
+        if (-not $readerReady) {
+            $launchReader = "import subprocess,sys; out=open('storage/reader-server.stdout.log','ab'); err=open('storage/reader-server.stderr.log','ab'); subprocess.Popen([sys.executable,'scripts/reader_server.py'],stdin=subprocess.DEVNULL,stdout=out,stderr=err,creationflags=subprocess.CREATE_NO_WINDOW,close_fds=True)"
+            & $python -c $launchReader
+            if ($LASTEXITCODE -ne 0) { throw 'Could not start the knowledge reader process.' }
+            for ($attempt = 0; $attempt -lt 20; $attempt++) {
+                Start-Sleep -Milliseconds 500
+                try {
+                    $readerStatus = Invoke-RestMethod -Uri "$readerUrl/api/health" -TimeoutSec 2
+                    if ($readerStatus.status -eq 'ready' -and $readerStatus.role -eq 'reader') { $readerReady = $true; break }
+                } catch { }
+            }
+        }
+        if (-not $readerReady) { throw 'Knowledge reader did not become ready. Check storage/reader-server.stderr.log.' }
+        Write-Host "Knowledge reader is ready: $readerUrl"
+        if ($Open) { Start-Process $readerUrl }
+        exit 0
+    }
     & $python (Join-Path $projectRoot 'scripts/storage_sync_index.py') verify
     if ($LASTEXITCODE -ne 0) { throw 'Original archive synchronization is incomplete. See the paths above and docs/tailscale-storage-sync.md.' }
 
@@ -107,10 +145,12 @@ try {
     }
     if (-not $ready) { throw 'LightRAG did not become ready. Check docker compose logs lightrag.' }
     & $python (Join-Path $projectRoot 'scripts/memory.py') graph
-    if ($LASTEXITCODE -ne 0) { throw 'Could not refresh the knowledge viewer. Check card metadata and graph evidence.' }
+    if ($LASTEXITCODE -ne 0) { throw 'Could not refresh local graph data. Check card metadata and graph evidence.' }
     Write-Host 'Checking the local LightRAG index against processed knowledge cards...'
     & $python (Join-Path $projectRoot 'scripts/memory.py') sync --apply --wait
     if ($LASTEXITCODE -ne 0) { throw 'LightRAG index is not ready for the current cards. See memory.py status.' }
+    & $python (Join-Path $projectRoot 'scripts/memory.py') reader prepare
+    if ($LASTEXITCODE -ne 0) { throw 'Could not prepare the new reader snapshot; the previous snapshot remains active.' }
     $viewerScript = Join-Path $projectRoot 'scripts/viewer_server.py'
     if (-not (Test-Path -LiteralPath $viewerScript -PathType Leaf)) {
         throw 'Knowledge viewer source is missing: scripts/viewer_server.py.'
@@ -122,47 +162,29 @@ try {
     if ($signatureLength -eq 16 -and [Text.Encoding]::ASCII.GetString($signature) -eq '%TSD-Header-###%') {
         throw 'scripts/viewer_server.py contains a TSD wrapper instead of readable Python source. This file is tracked by Git; restore its plaintext source from a trusted project revision. Python setup, LightRAG, and graph export are already ready; rerunning setup will not repair this file.'
     }
-    $viewerUrl = 'http://127.0.0.1:8762'
-    $viewerReady = $false
+    . (Join-Path $PSScriptRoot 'reader_service_control.ps1')
+    Stop-KnownReaderService -Port 8762 -PythonPath $python
+    $producerUrl = 'http://127.0.0.1:8762'
+    $producerReady = $false
+    $producerStatus = $null
     try {
-        $viewerStatus = Invoke-RestMethod -Uri "$viewerUrl/api/health" -TimeoutSec 2
-        $viewerReady = $viewerStatus.status -eq 'ready' -and $viewerStatus.viewer -eq $true -and $viewerStatus.api_version -eq 6
+        $producerStatus = Invoke-RestMethod -Uri "$producerUrl/api/health" -TimeoutSec 2
+        $producerReady = $producerStatus.status -eq 'ready' -and $producerStatus.producer -eq $true -and $producerStatus.api_version -eq 7
     } catch { }
-    if (-not $viewerReady) {
-        if ($viewerStatus -and $viewerStatus.viewer -eq $true) {
-            try {
-                Invoke-RestMethod -Uri "$viewerUrl/api/shutdown" -Method Post -ContentType 'application/json' -Body '{}' -TimeoutSec 3 | Out-Null
-                for ($attempt = 0; $attempt -lt 20; $attempt++) {
-                    Start-Sleep -Milliseconds 500
-                    try { Invoke-RestMethod -Uri "$viewerUrl/api/health" -TimeoutSec 1 | Out-Null } catch { break }
-                }
-            } catch { }
-        }
-        # Do not let the background viewer inherit the startup log pipe.
-        $launchViewer = @'
-import subprocess, sys
-with open('storage/viewer-server.stdout.log', 'ab') as out, open('storage/viewer-server.stderr.log', 'ab') as err:
-    subprocess.Popen([sys.executable, 'scripts/viewer_server.py'], stdin=subprocess.DEVNULL,
-                     stdout=out, stderr=err, creationflags=subprocess.CREATE_NO_WINDOW, close_fds=True)
-'@
-        & $python -c $launchViewer
-        if ($LASTEXITCODE -ne 0) { throw 'Could not start the knowledge viewer process.' }
+    if (-not $producerReady) {
+        $launchProducer = "import subprocess,sys; out=open('storage/producer-server.stdout.log','ab'); err=open('storage/producer-server.stderr.log','ab'); subprocess.Popen([sys.executable,'scripts/viewer_server.py','--port','8762'],stdin=subprocess.DEVNULL,stdout=out,stderr=err,creationflags=subprocess.CREATE_NO_WINDOW,close_fds=True)"
+        & $python -c $launchProducer
+        if ($LASTEXITCODE -ne 0) { throw 'Could not start the producer management process.' }
         for ($attempt = 0; $attempt -lt 20; $attempt++) {
             Start-Sleep -Milliseconds 500
             try {
-                $viewerStatus = Invoke-RestMethod -Uri "$viewerUrl/api/health" -TimeoutSec 2
-                if ($viewerStatus.status -eq 'ready' -and $viewerStatus.viewer -eq $true -and $viewerStatus.api_version -eq 6) { $viewerReady = $true; break }
+                $producerStatus = Invoke-RestMethod -Uri "$producerUrl/api/health" -TimeoutSec 2
+                if ($producerStatus.status -eq 'ready' -and $producerStatus.producer -eq $true -and $producerStatus.api_version -eq 7) { $producerReady = $true; break }
             } catch { }
         }
     }
-    if (-not $viewerReady) { throw 'Knowledge viewer did not become ready. Check storage/viewer-server.stderr.log.' }
-    Write-Host 'My AI Memory API is ready: http://127.0.0.1:9621'
-    Write-Host "Knowledge viewer is ready: $viewerUrl"
-    if ($Open) {
-        Set-Clipboard -Value $settings['LIGHTRAG_API_KEY']
-        Write-Host 'The local API key is copied. Paste it into the API Key field if the page asks.'
-        Start-Process $viewerUrl
-    }
+    if (-not $producerReady) { throw 'Producer service did not become ready. Check storage/producer-server.stderr.log.' }
+    Write-Host 'Producer is ready; received lifecycle requests will be processed automatically.'
 } catch {
     Write-Error $_
     exit 1

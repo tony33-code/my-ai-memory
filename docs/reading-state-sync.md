@@ -1,0 +1,60 @@
+# 统一状态同步：网页、Agent 与双机
+
+统一事件存储支持阅读状态、删除/恢复/清理事务及接收队列。状态字典见 [统一管理规格](unified-state-management.md)。
+
+## 存储与时间规则
+
+业务事件统一保存在 `storage/state/events/<SHA256>.json`。新事件包含 UTC 微秒操作时间 operation_at、提交时间 committed_at、device_id、设备序号、request_id、对象、字段、值和上下文版本。相同对象的不同字段独立合并；相同字段按 `(operation_at, device_sequence, device_id, event_id)` 选择唯一最新操作，文件到达顺序不影响结果。
+
+重复 request_id 不重新打时间，同一 ID 不能用于另一操作。系统时钟回拨时，新操作推进到已观察到的时间之后；两台仍应开启自动校时。文件 mtime、接收和导入时间不参与排序。已读/未读按最新操作取值，不再要求人工处理相反阅读值冲突。context_version 保留作上下文和兼容参数，不以旧页面版本拒绝一个新的明确阅读操作。
+
+原 `storage/reading-state/events/` 只读兼容；服务启动或统一 CLI 将旧事件原样复制到新目录，不改变 SHA 或请求 ID。旧事件没有点击时间，作为历史基线，不能用导入时间覆盖新的未读操作。原 19 条已读已兼容。浏览页不再提供 localStorage 导入按钮；未迁移的旧标记仅在原浏览器本地兼容显示，服务端状态仍优先。
+
+## 生命周期与应用确认
+
+生命周期字段为 active / trashed / purged。新的阅读操作不会覆盖删除。删除/恢复清单保存待发布事件；提交成功而暂时无法发布时，启动和后台会补发。永久清理的待发布记录放在回收站外，清单和部分文件被移除后仍可重试。恢复保留原阅读状态。purged 对该 card_id 是终态，重新采集使用新身份，普通恢复不能伪造已清理的字节。
+
+收到删除/清理事件后，阅览端在不可变快照上立即屏蔽目标卡片，不影响其他卡片继续浏览。旧语义索引仍包含目标时拒绝检索。仅监听 loopback 的事务服务 8762 每约 5 秒检查待应用状态，通过原队列执行删除、恢复和清理；删除请求按稳定 card_id 定位当前版本，版本 SHA 变化不会转人工复核。事务仍执行来源共享判断、关联引用自动清理、ID 校验和完整索引核验；同步缺少资料时保留请求并自动等待后续处理。
+
+应用远端事件不会生成新的业务操作，避免两端互相回写。各机分别写入 `storage/state/receipts/<device_id>/<event_id>.json`，只有本机事实核验成功才确认。已验证回滚完成的远端删除/恢复失败会自动退避重试；无法确认回滚的 `recovery_required` 任务不会自动重放。永久清理优先由 durable outbox 恢复，审计记录落盘后才提交生命周期事件并移除 outbox。阅览网页和阅读 API 使用 8763；资料更新事务服务使用 loopback 8762，不提供网页，也不经 Tailscale Serve 暴露。
+
+## 双机配置
+
+| 设置 | 值 |
+| --- | --- |
+| 文件夹 ID | `my-ai-memory-state`，两边相同 |
+| 路径 | 各自仓库的 `storage/state/` |
+| 类型 | Send & Receive |
+| 内容 | events 和 receipts；忽略 `*.tmp` |
+| 运行 | 文件监视开启，保留周期扫描，此目录保持启用 |
+
+配置助手默认预览，`--apply` 在 Syncthing 停止时备份配置、添加文件夹并复用现有 web 文件夹的受信任设备，保留原 posts/web 配置；不会启动服务，也不会自动接受另一台共享。
+
+```powershell
+.\.venv\Scripts\python.exe scripts/configure_state_sync.py
+.\.venv\Scripts\python.exe scripts/configure_state_sync.py --apply
+```
+
+另一台升级相同代码后，接受同 ID 文件夹并选择本地 `storage/state/`。若此前配置过独立 reading-state 文件夹，确认迁移完成后暂停旧目录，只让统一目录继续写入。runtime、锁、任务队列、回收站、活动 LightRAG 数据库不参与同步。
+
+Markdown/代码仍由 Git 传输，posts/web 仍按原方案，GitHub 源码按固定 commit 恢复。事件到达不表示正文和索引已经到位。`pending_content` 和 `pending_lifecycle` 显示尚缺条件。直传需要两台在线时间有交集；无交集时使用常在线 NAS/小主机保存文件。网络中继不能代替离线存储。
+
+## 使用入口
+
+```powershell
+# 查看统一状态和每台设备应用确认
+.\.venv\Scripts\python.exe scripts/memory.py state status
+# 显式记录本机正式卡片/来源/采集元数据；不建索引、不推送 Git
+.\.venv\Scripts\python.exe scripts/memory.py state publish
+# 手工事件包备用；输出文件须不存在，导入只追加
+.\.venv\Scripts\python.exe scripts/memory.py state export --output C:\Temp\state-A.json
+.\.venv\Scripts\python.exe scripts/memory.py state import --input C:\Temp\state-B.json
+```
+
+`GET /api/v1/state`：8763 服务返回卡片阅读/生命周期元数据，不暴露 Inbox 或事务队列。MCP 提供 get_state_status；需重新连接加载新工具。
+
+原 reading-state CLI、GET/POST /api/v1/reading-state 和 get_reading_states/set_reading_state 保留兼容，底层共用统一存储。网页每 15 秒及获得焦点时刷新。本机服务运行但电脑断网时可记录事件，联网后再同步。读卡片、搜索均不会自动标为已读。永久清理会追加并保留 `permanently_purged` 审计记录；生命周期事件和各设备应用回执保留，不能因清理卡片或任务文件而删除，否则离线设备可能重新显示旧状态。
+
+## 旧记录
+
+无法核实稳定 `card_id` 的旧永久清理记录保留待核，不按文件名猜测。Git 与归档继续按原校验流程处理。
