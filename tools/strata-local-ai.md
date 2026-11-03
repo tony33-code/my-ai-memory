@@ -23,6 +23,8 @@ discovery_urls:
 
 ## 项目要点
 
+Strata 是本地模型的桌面与终端入口，用于在个人设备上聊天、写代码、处理图片并把模型接给外部 Agent。用户安装后选择模型，桌面端下载相应引擎，终端可用 `strata launch` 或 `strata connect` 配置客户端；支持硬件和资源要求按 README 清单另列。
+
 Strata 可通过桌面应用或终端使用，在本机运行模型以聊天、写代码和处理图片。桌面应用发布 Windows、Linux 和 macOS 安装包；首次启动会下载适合显卡的引擎，模型按用户选择获取。终端入口包括 `strata launch` 和用于配置外部编码工具的 `strata connect`。README 提到可以接入 Claude Code、Codex CLI、OpenCode 等客户端。
 
 兼容性列表包含 NVIDIA GeForce RTX 20/30/40/50 系列、AMD Radeon RX 7700/7800/7900 与 RX 9060/9070、Radeon AI PRO R9700（Linux）、Linux Intel Arc、Apple Silicon 和 Ryzen AI Max；RX 6800/6900 被标为实验性支持。README 还给出部分大模型内存与磁盘需求，例如 DeepSeek 41 系列某些量化版本需要约 245–280 GB 空闲磁盘。平台、速度和资源要求均来自项目文档，未独立验证。

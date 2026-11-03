@@ -23,6 +23,8 @@ discovery_urls:
 
 ## 项目要点
 
+Blender Skills 是给编码 Agent 使用的一组 Blender 操作指南，把自然语言建模要求拆成可执行的建模、材质、灯光、动画、优化和导出步骤。用户描述目标物件或场景后，由 `blender-director` 选择并串接相关技能，最终在 Blender 工程中生成或修改内容。
+
 `blender-director` 会拆解任务，再串接建模、UV、材质、灯光、动画、优化和导出步骤。
 
 ## 判断

@@ -22,6 +22,8 @@ discovery_urls:
 
 ## 项目要点
 
+Harness2 是给 OpenCode、Codex 等编码 Agent 使用的配置与评测项目，把 system prompt、权限护栏、记忆、工具规则、子 Agent、Skills、脚本和插件整理成可复用设置。用户按目标 Agent 安装或引用配置，也可运行基准观察任务表现；它调整的是 Agent 的工作方式，不提供新的基础模型。
+
 组件包括 system prompt、guardrails、memory、工具指引、subagents、skills、scripts 和 plugins，涉及 OpenCode/Codex 与多个 Agent 基准。文档给出 Linux、Python 3.12、uv 等要求；模型评测可能需要 Node.js、Google Cloud CLI、Vertex AI、Docker/Pandoc/Poppler 并产生 API 成本。README 自报最高 11.5 分基准提升，未独立复现。
 
 ## 判断

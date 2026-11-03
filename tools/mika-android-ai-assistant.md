@@ -24,7 +24,9 @@ discovery_urls:
 
 ## 项目要点
 
-固定版本 README 将 Mika 描述为安装在 Android 手机上的 AI 助理：通过单独的后台屏幕操作第三方 App，并在内置浏览器中处理网页；主屏仍可供用户继续使用。项目还提供定时任务、对话记忆、文件处理和 Android 本机 Linux 沙箱等功能，均为仓库自述，未在本机安装或实测。[简体中文 README](https://github.com/wangzan101/Mika/blob/ebb0e44750d80aabb6b642c69908825d6b1a8107/README.zh-CN.md)
+Mika 是一个运行在 Android 手机上的 AI 助理，重点是让模型通过后台屏幕操作手机 App 和网页，而不只在聊天框里给出文字建议。项目还把定时任务、对话记忆、文件处理和 Android 本机 Linux 沙箱放进同一客户端；其定位更接近可执行手机任务的助手，模型则由用户另行连接。[简体中文 README](https://github.com/wangzan101/Mika/blob/ebb0e44750d80aabb6b642c69908825d6b1a8107/README.zh-CN.md)
+
+使用时配置模型服务，并按需完成无线调试配对；随后用自然语言描述手机或网页任务，由助手执行并返回操作结果。权限和确认行为见下文项目说明。
 
 Mika 不自带模型。模型文档支持填写自定义服务端地址，并列出 Ollama、LM Studio 等在电脑或局域网运行的服务；手机与服务端可处在同一 Wi-Fi 网络中。对 RX 9070 设备来说，可以把 Mika 当作 Android 客户端，尝试连接该电脑上运行的模型服务；实际是否调用 AMD GPU 取决于服务端、操作系统、驱动和模型后端，仓库没有 Radeon、ROCm 或 RX 9070 兼容性证据。[模型配置文档](https://github.com/wangzan101/Mika/blob/ebb0e44750d80aabb6b642c69908825d6b1a8107/docs/models.md)
 

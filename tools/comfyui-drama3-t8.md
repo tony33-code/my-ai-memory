@@ -24,6 +24,8 @@ discovery_urls:
 
 ## 项目要点
 
+ComfyUI-Drama3-T8 把 Fish Audio DRAMA-3 语音生成能力接入 ComfyUI，供用户把文本/声音生成节点放进可视化工作流。它适合在已有 ComfyUI 流程中组合语音生成与其他节点；使用者需安装自定义节点、配置依赖并取得模型文件，运行要求见下文。
+
 手动安装需将仓库放入 `ComfyUI/custom_nodes`，使用 ComfyUI 自带的 Python 安装依赖并运行 `install.py`。作者另行发布 Windows 运行环境；Release 程序包不包含模型权重或 Python 环境。可选组件包括 Qwen3-ASR、Qwen ForcedAligner 和 Confucius R2T2。
 
 ## 判断

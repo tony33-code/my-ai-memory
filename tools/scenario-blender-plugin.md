@@ -23,6 +23,8 @@ discovery_urls:
 
 ## 项目要点
 
+Scenario Blender Plugin 把 Scenario 的生成服务接入 Blender，让创作者能在 3D 场景制作过程中调用图像、视频、模型、材质、音频和环境生成能力。使用者在 Blender 插件中选择生成类型、描述需求并调用账户额度，产物可继续放进场景编辑；服务需要账户、密钥和网络。
+
 README 要求 Blender 5.0+、Scenario 账户、API key/secret 与互联网连接。列出的生成能力包括图像、视频、3D、PBR 材质、音频、渲染、blockout 和环境；生成消耗 Creative Units。项目声明 GPL-3.0-or-later。详见[固定 README](https://github.com/scenario-labs/blender-plugin/blob/ee672620bfad3870b0a1ce3d52be74437a4608ab/README.md)。
 
 ## 判断

@@ -23,7 +23,9 @@ discovery_urls:
 
 ## 项目要点
 
-固定版本 README 将 BLA 定位为软件所有者的 Counter-REA 工具：扫描构建产物，加入格式有效的诱饵和 canary，并通过资源预算压力让 AI 逆向分析器碰到容量、截断或歧义问题；主入口是 audit、protect、verify，可通过 CLI 或 MCP/Agent 调用。[README](https://github.com/qybaihe/bla/blob/970813a064c9e158c1712a80a7e92bcc38bec2f1/README.md) [CLI and MCP](https://github.com/qybaihe/bla/blob/970813a064c9e158c1712a80a7e92bcc38bec2f1/docs/cli-and-mcp.md)
+BLA 是面向软件所有者的发布物保护工具，针对 AI 逆向分析（REA）增加分析成本。它检查构建产物后加入格式有效的诱饵与 canary，并利用资源预算制造容量、截断或歧义压力；目标是让自动分析更难可靠提取真实结构，不等同于加密或不可逆保护。项目把工作分成 `audit`、`protect`、`verify` 三步，并提供 CLI 与 MCP/Agent 入口。[README](https://github.com/qybaihe/bla/blob/970813a064c9e158c1712a80a7e92bcc38bec2f1/README.md) [CLI and MCP](https://github.com/qybaihe/bla/blob/970813a064c9e158c1712a80a7e92bcc38bec2f1/docs/cli-and-mcp.md)
+
+使用时指定有权保护的构建文件，先检查适用格式，再生成保护副本并执行验证；最终效果要按具体文件格式和实测证据判断。
 
 ## 限制
 

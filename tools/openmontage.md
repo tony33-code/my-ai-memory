@@ -24,6 +24,8 @@ discovery_urls:
 
 ## 项目要点
 
+OpenMontage 是由 Agent 编排的视频生产系统，把研究、脚本、旁白、素材、字幕和剪辑拆成多个有状态阶段，并在创作决策处安排人工确认。用户提交视频目标后，Agent 按 pipeline 逐步生成和整理素材，Backlot 看板跟踪进度、恢复状态并检查交付；它生成的是可审核的视频项目与文件，不是完全无人参与的一键成片器。
+
 项目以流程清单和阶段技能组织研究、脚本、旁白、素材、字幕和视频制作，并在创作决策处保留人工确认；还包含 Backlot 看板、状态恢复和交付前检查。仓库称有 10 多种 pipeline、100 多个工具及 700 多个知识/技能文件，数量未逐项盘点。安装要求和可选 provider 见[项目文档](https://github.com/calesthio/OpenMontage/blob/c8066452325cb57c8fc1ba8c2a71b6e8842e6b65/README.md)为准。归档的 LICENSE 文件标注 GNU AGPLv3。
 
 ## 核实结果

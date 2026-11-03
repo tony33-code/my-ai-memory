@@ -23,6 +23,8 @@ discovery_urls:
 
 ## 项目要点
 
+火宝短剧是把短剧前期策划、素材提示词生成和成片拼接放在一起的 AI 视频制作平台。输入故事或剧本后，流程提取角色/场景/道具、拆分分镜、生成图片与视频提示词，再批量调用模型并用 FFmpeg 处理字幕和拼接，适合制作短剧或动画片段。
+
 项目的生产流程包括剧本改写、提取角色/场景/道具、拆解分镜、生成图片与视频提示词、批量生成视频，以及使用 FFmpeg 拼接和处理字幕。项目包含四个 Mastra Agent：`script_rewriter`、`extractor`、`storyboard_breaker` 和 `prompt_generator`。
 
 运行环境要求为 Node.js 20+ 和 npm 9+。技术栈包括 Nuxt 3、Vue 3、TypeScript、Hono、Drizzle ORM、Mastra、better-sqlite3 和 Electron。文本、图片和视频模型可配置多个服务商；使用 AI 功能前需在设置中配置对应服务。仓库提供开发、自建部署、Docker 和桌面端指南。

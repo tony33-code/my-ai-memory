@@ -22,6 +22,8 @@ discovery_urls:
 
 ## 项目要点
 
+Unlimited-OCR 是用于图像文字识别与文档理解的视觉语言模型，目标输入包括单页图片、多页材料及 PDF 页面；模型返回文字或图文解析结果，可接入文档处理流程。使用者可按需要选择 Transformers、vLLM 或 SGLang 示例，具体运行环境保留在下文项目说明。
+
 页面将任务标为 Image-Text-to-Text，给出单图、多页和 PDF 转图解析示例，并提供 Transformers、vLLM、SGLang 路径。示例使用 trust_remote_code。Transformers 推理说明针对 NVIDIA GPU，列出 Python 3.12.3 + CUDA 12.9；页面还链接 vLLM recipe。
 
 ## 核实结果

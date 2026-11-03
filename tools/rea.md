@@ -23,6 +23,8 @@ discovery_urls:
 
 ## 项目要点
 
+REA 是通过 MCP 调用多种逆向分析工具的工作台，目的是把不同目标程序的检查入口和证据组织到同一工作流中。用户提供待分析目标并连接合适工具，系统调用分析器后返回带证据和限制的发现；实际覆盖范围取决于目标类型、安装工具与许可。
+
 目标覆盖 native、JavaScript/Electron、.NET、Android、网站、WASM 与 EVM。运行需要 Node.js；部分目标还需 Hopper、Ghidra、IDA 或 JADX 等独立工具。项目强调分析结果应附证据和限制，详见[固定版本文档](https://github.com/morluto/rea/blob/9af0b6113c81803f88ec7d242e8fabaaa5d7f1f3/README.md)。
 
 ## 判断

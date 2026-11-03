@@ -23,6 +23,8 @@ discovery_urls:
 
 ## 项目要点
 
+VoiceStudio 是用于语音克隆、声音设计、视频配音、转录和有声书制作的桌面应用，同时提供本地 API/MCP 与可选远程 worker。用户导入文本、音频或视频，选择语音模型与处理任务，再导出语音或配音结果；模型权重、worker 和应用代码各有不同依赖与许可。
+
 项目提供语音克隆/设计、视频配音、转录和有声书功能，Electron 用于桌面/Web 界面，另提供本地 API/MCP 与可选远端 worker；默认引擎基于 OmniVoice，并自称支持 646 种语言。Tauri 路线已弃用。应用依赖模型权重及相应硬件；应用许可证不自动覆盖各模型许可。详见[固定 README](https://github.com/debpalash/VoiceStudio/blob/d819ff54d93017bf4a5b34b605833162163c9e3c/README_CN.md)。
 
 ## 核实结果

@@ -22,6 +22,8 @@ discovery_urls:
 
 ## 内容
 
+这项工作把果蝇神经连接组与虚拟身体仿真接起来，研究神经活动能否在物理模拟中形成可观察的动作。输入包括连接组约束的神经网络模型和 NeuroMechFly 身体模型，MuJoCo 负责模拟身体运动；当前动作还经低维神经输出和模仿学习控制器转换，因此展示的是受连接组约束的神经模型参与行为控制，而非完整果蝇大脑直接驱动身体。
+
 > We've uploaded a fruit fly. We took the @FlyWireNews connectome of the fruit fly brain, applied a simple neuron model (@Philip_Shiu Nature 2024) and used it to control a MuJoCo physics-simulated body, closing the loop from neural activation to action.
 >
 > A few things I want to say about what this means and where we're going at @eonsys. 🧵

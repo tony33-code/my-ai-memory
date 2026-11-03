@@ -24,7 +24,9 @@ discovery_urls:
 
 ## 项目要点
 
-固定版本 README 将项目分为 Unsloth Desktop、Studio Web UI 和代码版 Core，支持本地模型推理、微调、导出及 OpenAI 兼容 API；README 也列出通过 `unsloth start codex` 等命令连接多种 Agent。[README](https://github.com/unslothai/unsloth/blob/df961044431251abcaca05e812f79a636439975f/README.md)
+Unsloth 是一套本地模型工具链，包含桌面应用、Studio Web UI 和代码版 Core，覆盖模型运行、微调、导出与服务接入。它的定位是让用户从选择模型和运行环境开始，继续完成推理或微调，再把模型导出或通过 OpenAI 兼容 API 提供给其他应用；README 还列出用 `unsloth start codex` 等入口连接 Agent 的方式。[README](https://github.com/unslothai/unsloth/blob/df961044431251abcaca05e812f79a636439975f/README.md)
+
+简要使用路径是按需要选择桌面界面或 Python Core，准备模型与数据后运行推理/微调任务，之后导出模型或启动 API 服务；具体 GPU 与安装路径见下文项目文档说明。
 
 README 自述支持 AMD GPU，并提供 `unsloth/unsloth-rocm` Docker 镜像；llama.cpp 可选 ROCm、Vulkan、CPU、CUDA 或自动后端。安装指南将 AMD/Intel GPU 安装引向专门文档。[README](https://github.com/unslothai/unsloth/blob/df961044431251abcaca05e812f79a636439975f/README.md)
 

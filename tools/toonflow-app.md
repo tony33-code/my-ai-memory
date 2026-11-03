@@ -24,6 +24,8 @@ discovery_urls:
 
 ## 项目要点
 
+Toonflow-app 是面向 AI 短剧、动画和短视频制作的无限画布应用，把剧本、故事板、角色、场景、素材与生成任务放在同一工作区。用户从故事构思开始组织画面，再连接图像/视频模型完成素材生成；本地部署、Agent/MCP 和插件可扩展制作流程，具体能力按固定 README 说明。
+
 无限画布可组织剧本、故事板、角色、场景和素材，并支持图像/视频生成、本地部署、模型集成及 Agent/MCP/插件扩展。README 标注支持 21 种界面语言，许可为 MIT。内容依据[固定版本文档](https://github.com/HBAI-Ltd/Toonflow-app/blob/d2e94aca7b59659ff6b4ca15f03cf134ec7f0e1d/README.md)。
 
 ## 核实结果

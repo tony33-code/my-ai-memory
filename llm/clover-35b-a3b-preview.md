@@ -23,6 +23,8 @@ discovery_urls:
 
 ## 内容
 
+这篇发布说明介绍 DiffuSpace 的 Clover-35B-A3B-Preview：一种支持思考模式的混合专家扩散语言模型，目标是处理文本生成和 Agent 任务。文章给出模型规模、评测与推理速度数据；可将其作为模型能力和项目方测试结果的概览，数值及复现条件另见下文。
+
 文章将 Clover-35B-A3B-Preview 描述为支持思考模式的混合专家扩散语言模型，总参数 350 亿、激活参数 30 亿。发布方称在六项 Agent 评测中表现领先，报告 SWE-bench Verified 73.6、Terminal-Bench 2.1 51.7 和 τ³ Overall 65.3。文章报告单张 NVIDIA GB300、BF16、batch size 1 的内部 Agent 场景生成速度为 680 tokens/s；单张 NVIDIA H200 的 Agent 任务速度为 515 tokens/s，并与 DFlash2 方案报告的 365 tokens/s 比较。文章还称 16 GB RTX 5070 Ti 上 INT4 部署在 MATH-500 达到 101.8 tokens/s。
 
 文章还提到 SGLang 与 llama.cpp 推理入口，但没有提供可独立复现全部测试结果的脚本和环境信息。

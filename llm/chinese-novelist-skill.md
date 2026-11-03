@@ -23,6 +23,8 @@ discovery_urls:
 
 ## 项目要点
 
+Chinese Novelist Skill 面向长篇中文小说写作，把构思访谈、偏好记录、设定维护和连续章节起草组织成一个 Agent 工作流。输入是故事构想与写作偏好，Skill 先逐步询问，再生成可继续编辑的章节并检查字数和设定连贯性；具体能力和安装命令如下。
+
 项目介绍分阶段问答、偏好记忆、暂停后续写、连续章节生成、子 Agent / Agent Teams 协作，以及字数和设定连贯性检查；示例章节约 3,000–5,000 字。项目提供 npx skills add 安装方式并声明 MIT。[固定 README](https://github.com/PenglongHuang/chinese-novelist-skill/blob/6a64a04651036aa519c6354a93d6e01d68a9c22a/README.md)。
 
 ## 判断

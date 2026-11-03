@@ -22,6 +22,8 @@ discovery_urls:
 
 ## 项目要点
 
+LCU 是连接不同 Agent Harness 与 ChatGPT 桌面应用 Computer Use 运行时的适配层，让原本不直接支持该运行时的 Agent 也能发出桌面操作。接入后 Agent 可读取窗口、点击、输入和截图，并按需操作浏览器；使用仍依赖官方桌面应用，具体适配成熟度见下文。
+
 LCU 让 Pi、Codex CLI、Claude Code 等 harness 调用 ChatGPT 桌面应用提供的 Computer Use 运行时。仍需安装官方 ChatGPT 桌面应用；LCU 不需要 Codex 身份认证。[项目文档](https://github.com/amontlabs/lcu/blob/99d0759a7610e38251037759a69fcdbef816a8c2/README.md#L6-L18)
 
 项目包含 Pi、Codex CLI 和 Claude Code 适配器；Oh My Pi、Hermes 和 DeepSeek Harness 等集成标为实验性。桌面窗口操作包括读取窗口、点击、输入和截图；启用 Chrome 扩展后可操作浏览器标签，并按站点请求批准。[项目文档](https://github.com/amontlabs/lcu/blob/99d0759a7610e38251037759a69fcdbef816a8c2/README.md#L25-L29)

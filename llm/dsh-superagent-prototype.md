@@ -23,9 +23,9 @@ discovery_urls:
 
 ## 项目要点
 
-README 将 dsh-superagent 描述为面向一个 GitHub 仓库的主动编码 Agent bundle：监听 GitHub 和可选 Feishu；对被允许的请求创建 Ticket，在自己的 Agent 会话和工作目录中处理，再回到原对话答复，例如提交 pull request；网页面板呈现需要人工介入的事项。[README](https://github.com/deepseek-ai/dsh-superagent-prototype/blob/6337fc823ce20251c8de8085948165c81aaa701e/README.md)
+这是一个按 GitHub 仓库接收和处理开发任务的 Agent 编排原型，不是单纯的聊天界面。它监听 GitHub 和可选的 Feishu，把获准的请求登记为 Ticket，交给独立 Agent 会话和工作目录执行，再将答复或 pull request 返回原对话；网页面板集中显示需要人工处理的事项。[README](https://github.com/deepseek-ai/dsh-superagent-prototype/blob/6337fc823ce20251c8de8085948165c81aaa701e/README.md)
 
-授权文档区分 explicit 请求与 inferred 候选；自动接收推断任务默认关闭，初始 observe 模式只记录“若启用自动模式会接受”的判断。明确请求仍可在各模式下工作。团队可以配置请求人、消息范围、接受模式和规则。[Authorization](https://github.com/deepseek-ai/dsh-superagent-prototype/blob/6337fc823ce20251c8de8085948165c81aaa701e/docs/002-authorization.md)
+接入时为仓库配置消息渠道、允许的请求人和授权规则，随后从 GitHub 或 Feishu 提交任务。授权文档区分明确请求与系统推断的候选请求；后者默认不自动接收，observe 模式只记录判断，不执行任务。[Authorization](https://github.com/deepseek-ai/dsh-superagent-prototype/blob/6337fc823ce20251c8de8085948165c81aaa701e/docs/002-authorization.md)
 
 ## 限制
 

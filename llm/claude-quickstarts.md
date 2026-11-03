@@ -22,6 +22,8 @@ discovery_urls:
 
 ## 项目要点
 
+Claude Quickstarts 是 Anthropic 的 API 示例集合，帮助开发者把 Claude 接入具体应用、工具或 Agent，而不是可直接交付给终端用户的产品。使用时选一个场景示例，配置 Claude API key 并运行，再按自己的应用改造请求、界面和工具；下面区分可借鉴的演示与生产级实现。
+
 项目包含客服、金融、计算机使用、浏览器使用、自主编码、托管 Agent 聊天及 MCP/API 示例，需要 Claude API key，并声明 MIT。Browser Toolset 与 Computer Toolset 被标为最小示例，不是生产代码。详见[固定版本文档](https://github.com/anthropics/claude-quickstarts/blob/9ec32b91df50b0d4906cae64b13c6298055ff40d/README.md)。
 
 ## 判断

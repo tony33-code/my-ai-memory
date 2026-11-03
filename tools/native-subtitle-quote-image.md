@@ -23,6 +23,8 @@ discovery_urls:
 
 ## 项目要点
 
+native-subtitle-quote-image 是从视频中挑选语句和画面、制作字幕语录图的工具。输入可为本地视频或 YouTube 链接，流程会选句、取帧、拼图并逐张检查，最后输出 JPG；它区分画面原有字幕与后期绘制字幕，避免把两种来源混在一起。
+
 固定版本文档：[README](https://github.com/chengyi-ai/native-subtitle-quote-image/blob/b250653b211eb5343330ba027e8f7ca724009062/README.md)。
 
 - 支持本地视频或 YouTube 链接输入，经过选句、取帧、拼图和逐张检查后输出 JPG。

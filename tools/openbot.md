@@ -23,7 +23,9 @@ discovery_urls:
 
 ## 项目要点
 
-固定版本 README 描述 OpenBot 用独立工作区和会话管理多个 Agent：Codex App Server、Claude Code、Grok CLI，以及通过 ACP 接入的 OpenCode、Gemini、Cursor CLI 和 Cline。工作区提供消息队列、Agent 间消息、文件传输、内置浏览器和可选 Computer Use。[README](https://github.com/nightly-labs/openbot/blob/ac99196e66fe8f9d426433aa5e79d6e999d1c818/README.md)
+OpenBot 是一个多 Agent 桌面工作区，解决的是在同一项目里并行使用不同编码 Agent、查看进度并交换产物的问题。它为 Codex App Server、Claude Code、Grok CLI 和通过 ACP 接入的 OpenCode、Gemini、Cursor CLI、Cline 管理独立工作区与会话，并提供消息队列、Agent 间消息、文件传递、内置浏览器和可选 Computer Use。[README](https://github.com/nightly-labs/openbot/blob/ac99196e66fe8f9d426433aa5e79d6e999d1c818/README.md)
+
+使用时创建工作区并连接 Agent 或模型服务，把任务分给对应会话，再通过消息、文件和浏览器检查各自结果；本机模型服务的接入与支持平台见下文。
 
 项目支持自定义 OpenAI-compatible endpoint、自定义 ACP Agent，并能探测本机 Ollama、LM Studio 等模型服务。此处说明的是接入入口；模型推理和显卡加速由所连接的服务及其后端决定，仓库没有验证 RX 9070 或其他 AMD GPU 的推理表现。[README](https://github.com/nightly-labs/openbot/blob/ac99196e66fe8f9d426433aa5e79d6e999d1c818/README.md)
 

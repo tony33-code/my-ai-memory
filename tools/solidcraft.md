@@ -24,6 +24,8 @@ discovery_urls:
 
 ## 项目要点
 
+SolidCraft 是参数化 3D CAD 工具，面向需要从草图和尺寸约束逐步构建可制造零件的工程设计工作。它覆盖草图、实体特征、阵列/镜像、装配、运动研究、钣金和塑料件，并可用 GUI、CLI 或 MCP 操作；输入是草图/参数与建模命令，结果是可编辑模型及导出文件。
+
 项目的建模能力包括草图与约束、拉伸/旋转/扫掠/放样、圆角/倒角/壳体、孔与螺纹、阵列/镜像、参数与配置、装配、运动研究、钣金和塑料外壳特征。它列出 STEP、IGES、3MF、STL、OBJ、glTF、URDF 及项目自身格式的导入或导出能力（具体格式支持以项目文档为准）。
 
 支持 Windows/macOS/Linux 安装包、浏览器版本和源码构建；Rust 构建示例使用 `cargo run --release`。CLI 可运行 JSON 命令脚本，`solidcraft-cli mcp` 可启动 MCP 服务。项目将当前阶段标为 “early but usable for simple parts”，并报告 76 个公开参考零件中有 75 个匹配解析值或 FreeCAD 计算指标，另一个对应已跟踪缺陷；该结果未独立复算。

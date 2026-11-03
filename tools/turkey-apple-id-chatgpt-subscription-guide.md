@@ -22,7 +22,9 @@ discovery_urls:
 
 ## 内容
 
-作者描述从注册 Apple ID、切换商店地区、购买并兑换土耳其 iTunes 礼品卡，到订阅 ChatGPT Plus 和打开 Codex 的个人操作经历。文中包含 MTCGAME、付款方式、App Store 和 Apple ID 登录等步骤。
+这是一篇记录作者当时通过土耳其区 Apple ID 订阅 ChatGPT Plus 并打开 Codex 的个人经历，不是官方订阅指南。文章按注册/切换 Apple ID 地区、购买并兑换礼品卡、在 App Store 订阅的顺序叙述，也提到 MTCGAME、付款方式和账号登录环节；读者能看到作者所走的路径及遇到的问题，但不能据此推定其他账户也适用。
+
+输入条件是可用的 Apple 账户、地区与付款资格及对应礼品卡；最终结果是作者报告订阅成功。当前规则和价格不在这份历史记录中核验。
 
 ## 核实结果
 
