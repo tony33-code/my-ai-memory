@@ -55,12 +55,60 @@ header h1 {
   flex: 1 1 520px;
   min-width: min-content;
 }
+.toolbar-summary #search {
+  flex: 1 1 220px;
+  min-width: 150px;
+  max-width: none;
+}
+.search-scope-select {
+  flex: 0 0 118px;
+  min-width: 105px;
+  max-width: 132px;
+}
 .result-count {
   flex: 0 0 auto;
-  color: #adbbb1;
-  font-size: 11px;
+  color: var(--text);
+  background: var(--panel2);
+  border: 1px solid var(--line-accent);
+  border-radius: 999px;
+  padding: 5px 9px;
+  font-size: 12px;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+.search-feedback-row {
+  margin-top: 8px;
+}
+.search-feedback-row[hidden],
+body.global-graph-active .search-feedback-row {
+  display: none;
+}
+.search-feedback-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.search-feedback {
+  flex: 1;
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.search-reset {
+  flex: 0 0 auto;
+  border: 1px solid var(--line-accent);
+  border-radius: 7px;
+  padding: 5px 9px;
+  background: var(--panel2);
+  color: var(--text);
+  font-size: 11px;
+  cursor: pointer;
+}
+.search-reset:hover {
+  border-color: var(--focus);
+  color: var(--focus);
 }
 .toolbar input,
 .toolbar select {
@@ -223,6 +271,35 @@ header h1 {
 }
 .card-points li + li {
   margin-top: 3px;
+}
+.search-match {
+  margin: 10px 0 0;
+  padding: 8px 10px;
+  border-left: 2px solid var(--focus);
+  border-radius: 0 6px 6px 0;
+  background: var(--panel2);
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.search-match strong {
+  color: var(--focus);
+}
+.graph-search-match {
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+  line-height: 1.45;
+}
+.graph-search-match strong {
+  color: var(--focus);
+}
+mark.search-highlight {
+  padding: 0 2px;
+  border-radius: 3px;
+  background: #f3c86b;
+  color: #1c211d;
+  font-weight: 700;
 }
 .detail-panel {
   position: sticky;
@@ -1964,6 +2041,20 @@ summary:focus-visible {
     flex-wrap: wrap;
     min-width: 0;
   }
+  .toolbar-summary #search {
+    flex: 1 1 160px;
+    min-width: 0;
+  }
+  .toolbar-summary #search-scope {
+    flex: 0 0 112px;
+    min-width: 100px;
+    max-width: 120px;
+  }
+  .search-feedback-line {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+  .search-feedback-row { margin-top: 10px; }
   .toolbar select {
     flex: 1 1 calc(50% - 8px);
     min-width: 0;
