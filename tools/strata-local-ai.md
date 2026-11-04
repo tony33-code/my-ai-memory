@@ -6,15 +6,15 @@ record_kind: knowledge_card
 card_id: strata-local-ai
 subcategory: 本地 AI 工具
 graph_include: true
-summary: "Strata 是本地 AI 桌面应用和终端工具，提供 Windows、Linux 与 macOS 安装方式；硬件兼容性和性能未实测。"
+summary: Strata 是用于本地聊天、编码与图像处理的桌面和终端工具，README 列出多类 NVIDIA、AMD、Intel 与 Apple 硬件支持。
 key_points:
-- "项目列出 NVIDIA、AMD、Intel、Apple Silicon 等设备；首次启动会按设备下载引擎和模型。"
-- "本机未安装或运行，硬件兼容和模型性能仍以项目声明为准。"
-- "许可为 MIT。"
+- 固定版本 README 列出 Radeon AI PRO R9700 Linux 支持，并报告特定模型与配置的吞吐；该数据是项目自报，未在本机复测。
+- DeepSeekV4.1-Flash 大型量化模型需要约 245–280 GB 空闲磁盘；首次启动还会下载运行引擎和模型。
+- 项目声明 MIT 许可；应用、驱动、引擎和模型适配范围仍需按目标硬件核对。
 repositories:
 - https://github.com/niko1221/strata
 archive_manifests:
-- storage/repositories/niko1221/strata/versions/46c152a1310f77cd2f0ce2c7cd213962df14fe83/manifest.json
+- storage/repositories/niko1221/strata/versions/ffa80d73133ea5c548aefe57889a16e8085a938f/manifest.json
 discovery_urls:
 - https://github.com/Niko1221/Strata
 ---
@@ -23,58 +23,37 @@ discovery_urls:
 
 ## 项目要点
 
-Strata 可通过桌面应用或终端使用，在本机运行模型以聊天、写代码和处理图片。桌面应用发布 Windows、Linux 和 macOS 安装包；首次启动会下载适合显卡的引擎，模型按用户选择获取。终端入口包括 `strata launch` 和用于配置外部编码工具的 `strata connect`。README 提到可以接入 Claude Code、Codex CLI、OpenCode 等客户端。
+Strata 提供桌面应用与终端入口，可在本机运行模型用于聊天、编码和图像处理；首次启动会按设备下载引擎，模型另行选择与下载。README 列出 Claude Code、Codex CLI、OpenCode、oh-my-pi、pi.dev、Hermes Agent 和 OpenClaw 等客户端连接方式。
 
-兼容性列表包含 NVIDIA GeForce RTX 20/30/40/50 系列、AMD Radeon RX 7700/7800/7900 与 RX 9060/9070、Radeon AI PRO R9700（Linux）、Linux Intel Arc、Apple Silicon 和 Ryzen AI Max；RX 6800/6900 被标为实验性支持。README 还给出部分大模型内存与磁盘需求，例如 DeepSeek 41 系列某些量化版本需要约 245–280 GB 空闲磁盘。平台、速度和资源要求均来自项目文档，未独立验证。
+固定版本 README 列出 NVIDIA RTX 20/30/40/50 系列、AMD Radeon RX 7700/7800/7900、RX 9060/9070、Radeon AI PRO R9700、Linux Intel Arc、Apple Silicon M1 或更新设备，以及 Ryzen AI Max；RX 6800/6900 被标为实验性支持。具体系统、驱动、引擎和模型组合应按项目安装指南核对。
 
-## 核实结果
+## 性能与资源
 
+README 报告 DeepSeekV4.1-Flash-1017 在 Strata 0.2.5 上的测试数据：单张 Radeon AI PRO R9700（251 GB 内存）使用 2.00 bpw 版本时，输出速度为 21–25 tokens/s，8K 提示词处理速度为 320–360 tokens/s；四张 R9700 的对应数据为 74–77 tokens/s 和 400–450 tokens/s。以上是项目报告的数据，本次没有独立运行或复测。
 
-
-- 该版本采用 MIT 许可，根目录的 `LICENSE` 文件也标明 MIT。
-- README 提供 Windows、Linux、macOS 桌面安装包名称及终端安装命令；未运行安装程序。
-
-## 判断
-
-Strata 的定位接近本地模型入口与桌面工作台，而非单一模型本身。README 所列 R9700 和部分 Radeon 支持使它值得作为本地 AI 环境的候选工具，但这些兼容性信息尚未在目标设备独立验证。大型模型还可能要求大量 RAM 或磁盘空间；需按具体模型和硬件文档确认，不能只根据显卡列表判断可运行。
+同一文档列出该模型 1.75、2.00、2.25 bpw 版本分别约 245、265、280 GB 空闲磁盘需求。README 说明超出内存的部分可从 SSD 读取；这不构成对任意硬件或模型性能的保证。
 
 ## 限制
 
-- 未在本机安装或启动 Strata；项目的硬件兼容、模型能力及速度均未独立复测。
-- README 未覆盖的操作系统、显卡驱动版本、ROCm 版本和具体模型组合仍待核实。
-
-- 模型与首次启动引擎需另行下载，本次归档不包含外部模型权重。
-
-## 相关项目
-
-- 可作为本地模型运行和 AMD GPU 兼容性评估的候选工具；在目标 Radeon 设备上仍需单独实测。
+- 未在本机安装或启动 Strata；兼容性与性能仍以项目文档声明为准。
+- 大型模型需要大量磁盘空间，且首次启动会下载外部引擎和模型权重。
+- 仓库声明 MIT 许可；模型及第三方运行组件需另行核实各自许可。
 
 ## 来源
 
 - Repository: https://github.com/niko1221/strata
-- Discovery URL: https://github.com/Niko1221/Strata
-- Capture record: `tools/2026-10-28-235936.md`
+- Discovery URLs: https://github.com/Niko1221/Strata
+- Capture records: `tools/2026-10-28-235936.md`; `tools/2026-11-04-020838.md`
 - Archived code: `storage/repositories/niko1221/strata/mirror.git`
-- Captured commit: `46c152a1310f77cd2f0ce2c7cd213962df14fe83`
-- Chinese README: https://github.com/Niko1221/Strata/blob/46c152a1310f77cd2f0ce2c7cd213962df14fe83/README.zh-CN.md
-- English README: https://github.com/Niko1221/Strata/blob/46c152a1310f77cd2f0ce2c7cd213962df14fe83/README.md
-- License: https://github.com/Niko1221/Strata/blob/46c152a1310f77cd2f0ce2c7cd213962df14fe83/LICENSE
-- Archive manifest: `storage/repositories/niko1221/strata/versions/46c152a1310f77cd2f0ce2c7cd213962df14fe83/manifest.json`
-- Checked: 2026-10-29; manifest marks the archive complete and retains only the fixed commit shallow snapshot. The mirror measured 32,061,072 bytes after history removal; before removal it measured 299,764,165 bytes.
-- Access: fixed-commit README and code tree are available; Git history is not retained under the over-100-MB repository rule.
+- Previous capture commit: `46c152a1310f77cd2f0ce2c7cd213962df14fe83`
+- Current commit: `ffa80d73133ea5c548aefe57889a16e8085a938f`
+- README: https://github.com/niko1221/strata/blob/ffa80d73133ea5c548aefe57889a16e8085a938f/README.zh-CN.md
+- License: https://github.com/niko1221/strata/blob/ffa80d73133ea5c548aefe57889a16e8085a938f/LICENSE
+- Archive manifest: `storage/repositories/niko1221/strata/versions/ffa80d73133ea5c548aefe57889a16e8085a938f/manifest.json`
+- Checked: 2026-11-05; manifest reports a complete fixed-commit snapshot. The prior over-100-MB mirror was compacted; only the latest archived commit is retained.
 
 ## Knowledge Graph
 
 ```knowledge-graph
-{
-  "nodes": [
-    {"id": "project:niko1221/strata", "label": "Strata", "type": "project"},
-    {"id": "capability:local-model-inference", "label": "本地模型运行", "type": "capability"},
-    {"id": "hardware:radeon-ai-pro-r9700", "label": "Radeon AI PRO R9700", "type": "hardware"}
-  ],
-  "edges": [
-    {"source": "project:niko1221/strata", "target": "capability:local-model-inference", "relation": "README 将 Strata 描述为在个人电脑上运行本地 AI 的桌面和终端工具", "status": "source_claim", "evidence": "https://github.com/Niko1221/Strata/blob/46c152a1310f77cd2f0ce2c7cd213962df14fe83/README.zh-CN.md"},
-    {"source": "project:niko1221/strata", "target": "hardware:radeon-ai-pro-r9700", "relation": "README 将 Radeon AI PRO R9700 列为 Linux 支持硬件", "status": "source_claim", "evidence": "https://github.com/Niko1221/Strata/blob/46c152a1310f77cd2f0ce2c7cd213962df14fe83/README.zh-CN.md"}
-  ]
-}
+{"nodes":[{"id":"project:niko1221/strata","label":"Strata","type":"project"},{"id":"capability:local-model-inference","label":"本地模型运行","type":"capability"},{"id":"hardware:radeon-ai-pro-r9700","label":"Radeon AI PRO R9700","type":"hardware"},{"id":"model:deepseekv4.1-flash-1017","label":"DeepSeekV4.1-Flash-1017","type":"model"}],"edges":[{"source":"project:niko1221/strata","target":"capability:local-model-inference","relation":"README 将 Strata 描述为在桌面和终端运行本地模型的工具","status":"source_claim","evidence":"https://github.com/niko1221/strata/blob/ffa80d73133ea5c548aefe57889a16e8085a938f/README.zh-CN.md"},{"source":"project:niko1221/strata","target":"hardware:radeon-ai-pro-r9700","relation":"README 将 Radeon AI PRO R9700 列为 Linux 支持硬件并报告特定测试配置结果","status":"source_claim","evidence":"https://github.com/niko1221/strata/blob/ffa80d73133ea5c548aefe57889a16e8085a938f/README.zh-CN.md"},{"source":"project:niko1221/strata","target":"model:deepseekv4.1-flash-1017","relation":"README 报告该模型的磁盘需求与特定硬件吞吐数据","status":"source_claim","evidence":"https://github.com/niko1221/strata/blob/ffa80d73133ea5c548aefe57889a16e8085a938f/README.zh-CN.md"}]}
 ```
