@@ -22,10 +22,27 @@ HISTORY_LIMIT_BYTES = 100 * 1_000_000
 def git(*args, cwd=None):
     env = os.environ.copy()
     env["GIT_TERMINAL_PROMPT"] = "0"
-    result = subprocess.run(["git", *map(str, args)], cwd=cwd, capture_output=True,
+    git_args = list(map(str, args))
+    command = ["git", *git_args]
+    result = subprocess.run(command, cwd=cwd, capture_output=True,
                             stdin=subprocess.DEVNULL, timeout=600, env=env)
     if result.returncode:
-        raise ValueError("Git 操作失败：" + result.stderr.decode("utf-8", "replace")[-1500:])
+        error = result.stderr.decode("utf-8", "replace")[-1500:]
+        network_operation = (any(arg in ("clone", "fetch", "ls-remote") for arg in git_args)
+                             and "lfs" not in git_args)
+        if network_operation and "github.com" in error and "SSL_ERROR_SYSCALL" in error:
+            try:
+                # Retry GitHub Git-object TLS failures only; keep the rewrite command-local.
+                retry = subprocess.run(["git", "-c", "url.git@github.com:.insteadOf=https://github.com/", *git_args],
+                                       cwd=cwd, capture_output=True, stdin=subprocess.DEVNULL,
+                                       timeout=600, env=env)
+            except (OSError, subprocess.TimeoutExpired) as retry_error:
+                raise ValueError("GitHub HTTPS TLS 失败，SSH 回退未完成：" + str(retry_error)) from retry_error
+            if retry.returncode:
+                raise ValueError("GitHub HTTPS TLS 失败，SSH 回退也失败：" +
+                                 retry.stderr.decode("utf-8", "replace")[-1500:])
+            return retry.stdout
+        raise ValueError("Git 操作失败：" + error)
     return result.stdout
 
 

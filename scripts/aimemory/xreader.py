@@ -20,12 +20,15 @@ def read_x(url, cookies=None):
     messages = json.loads(process.stdout.decode("utf-8"))
     metadata, media = None, []
     for row in messages:
-        if len(row) < 3 or not isinstance(row[2], dict) or str(row[2].get("tweet_id")) != source_id[2:]:
+        if not isinstance(row, list) or len(row) < 2:
+            continue
+        entry = row[-1]
+        if not isinstance(entry, dict) or str(entry.get("tweet_id")) != source_id[2:]:
             continue
         if row[0] == 2:
-            metadata = row[2]
-        if row[0] == 3:
-            media.append({"url": row[1], "extension": "." + row[2].get("extension", "bin")})
+            metadata = entry
+        elif row[0] == 3 and len(row) >= 3:
+            media.append({"url": row[1], "extension": "." + entry.get("extension", "bin")})
     if not metadata or not metadata.get("content"):
         raise ValueError("未获取目标推文正文；不会把回复或标题当作原帖")
     author = metadata.get("author", {})
