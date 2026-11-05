@@ -17,6 +17,7 @@ archive_manifests:
 - storage/repositories/morluto/awesome-reverse-engineering/versions/36167d66fe97f6d27c4c69c4fde0e6c206000f44/manifest.json
 discovery_urls:
 - https://github.com/morluto/awesome-reverse-engineering
+- https://x.com/mingzi206/status/2117212594947715415?s=12
 ---
 
 # Awesome Reverse Engineering：逆向工程资源索引
@@ -32,8 +33,8 @@ discovery_urls:
 ## 来源
 
 - Repository: https://github.com/morluto/awesome-reverse-engineering
-- Discovery URL: https://github.com/morluto/awesome-reverse-engineering
-- Capture record: `tools/2026-11-04-090226.md`
+- Discovery URLs: https://github.com/morluto/awesome-reverse-engineering; https://x.com/mingzi206/status/2117212594947715415?s=12
+- Capture records: `tools/2026-11-04-090226.md`; `tools/2026-11-03-091152.md`
 - Archived code: `storage/repositories/morluto/awesome-reverse-engineering/mirror.git`
 - Commit: `36167d66fe97f6d27c4c69c4fde0e6c206000f44`
 - README: https://github.com/morluto/awesome-reverse-engineering/blob/36167d66fe97f6d27c4c69c4fde0e6c206000f44/README.md

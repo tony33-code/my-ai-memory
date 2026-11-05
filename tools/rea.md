@@ -6,55 +6,44 @@ record_kind: knowledge_card
 card_id: rea
 subcategory: 开发与设计参考
 graph_include: true
-summary: "REA 是通过 MCP 调用多类逆向分析工具的工作台；目标类型和分析质量仍需按具体工具、许可与环境核实，本机未运行。"
+summary: REA 是供智能体与 CLI 使用的逆向分析工具集；目标支持度取决于目标类型和本机安装的分析引擎。
 key_points:
-- "项目列出的目标包括 native、JS/Electron、.NET、Android、Web、WASM 和 EVM。"
-- "部分目标依赖 Hopper、Ghidra、IDA、JADX 等独立工具。"
-- "兼容性和分析报告质量未在本机验证。"
+- README 列出原生程序、JavaScript/Electron、.NET、Android、网站、固件、GPU 代码对象、模型文件等分析入口。
+- 项目要求 Node.js 22.23.4+、24.22.1+ 或 26.12.1+；原生深度分析还需匹配 Hopper、Ghidra、IDA 或 Kuna。
+- REA 作者代码标为 MIT；第三方材料和商用分析工具各有许可，需单独核对。
 repositories:
 - https://github.com/morluto/rea
 archive_manifests:
-- storage/repositories/morluto/rea/versions/9af0b6113c81803f88ec7d242e8fabaaa5d7f1f3/manifest.json
+- storage/repositories/morluto/rea/versions/0beedcd712e39a7d93e4558ee56fd596eaa22838/manifest.json
 discovery_urls:
 - https://x.com/qwerty__cs/status/2110345831635452411?s=12
+- https://x.com/mingzi206/status/2117212594947715415?s=12
 ---
 
 # REA
 
 ## 项目要点
 
-目标覆盖 native、JavaScript/Electron、.NET、Android、网站、WASM 与 EVM。运行需要 Node.js；部分目标还需 Hopper、Ghidra、IDA 或 JADX 等独立工具。项目强调分析结果应附证据和限制，详见[固定版本文档](https://github.com/morluto/rea/blob/9af0b6113c81803f88ec7d242e8fabaaa5d7f1f3/README.md)。
+REA 通过 MCP 和命令行提供逆向分析工作流，覆盖多种二进制、应用与运行时资料。README 称分析在本机进行，结果应附证据及限制；静态 JavaScript/Electron 与 .NET 检查不需要原生分析引擎。目标类型和支持条件见[固定版本 README](https://github.com/morluto/rea/blob/0beedcd712e39a7d93e4558ee56fd596eaa22838/README.md)。
 
-## 判断
+## 环境与限制
 
-它通过 MCP 统一调用不同逆向工具，但各目标仍需满足对应的工具、许可和版本要求。动态分析应在隔离环境运行。
+README 要求 Node.js 22.23.4+、24.22.1+ 或 26.12.1+，并需 npm。原生深度分析依目标依赖 Hopper、Ghidra、IDA 或 Kuna；部分格式另需对应工具或主机环境。功能声明来自项目文档，本机未安装或测试 REA，也未验证各目标的兼容性。
 
-## 限制
-
-未安装依赖、启动 MCP 或对样本执行分析；没有验证兼容性或结果质量。
+REA-authored code is MIT licensed. Third-party code and data retain their own licenses; commercial tools such as IDA Pro, Hopper, and JEB must be independently and lawfully licensed. The project describes its intended use as analysis of software the user owns or is authorized to examine.
 
 ## 来源
 
 - Repository: https://github.com/morluto/rea
-- Discovery URL: https://x.com/qwerty__cs/status/2110345831635452411?s=12
-- Inbox record: tools/2026-10-15-132457.md
-- Captured commit: 9af0b6113c81803f88ec7d242e8fabaaa5d7f1f3
-- README: https://github.com/morluto/rea/blob/9af0b6113c81803f88ec7d242e8fabaaa5d7f1f3/README.md
-- Archive manifest: storage/repositories/morluto/rea/versions/9af0b6113c81803f88ec7d242e8fabaaa5d7f1f3/manifest.json
-- Checked: 2026-10-19; 五个子模块均固定 commit 归档
+- Discovery URLs: https://x.com/qwerty__cs/status/2110345831635452411?s=12; https://x.com/mingzi206/status/2117212594947715415?s=12
+- Capture records: `tools/2026-10-15-132457.md`; `tools/2026-11-03-091152.md`
+- Captured commit: `0beedcd712e39a7d93e4558ee56fd596eaa22838`
+- README: https://github.com/morluto/rea/blob/0beedcd712e39a7d93e4558ee56fd596eaa22838/README.md
+- Archive manifest: `storage/repositories/morluto/rea/versions/0beedcd712e39a7d93e4558ee56fd596eaa22838/manifest.json`
+- Checked: 2026-11-06; manifest reports a complete archive and five fixed-commit submodules. The mirror exceeded 100 MB, so only the latest archived commit is retained.
 
 ## Knowledge Graph
 
 ```knowledge-graph
-{
-  "nodes":[
-    {"id":"project:morluto/rea","label":"REA","type":"project"},
-    {"id":"protocol:mcp","label":"MCP","type":"protocol"},
-    {"id":"topic:software-reverse-engineering","label":"软件逆向工程","type":"topic"}
-  ],
-  "edges":[
-    {"source":"project:morluto/rea","target":"protocol:mcp","relation":"提供 MCP 逆向分析入口","status":"source_claim","evidence":"https://github.com/morluto/rea/blob/9af0b6113c81803f88ec7d242e8fabaaa5d7f1f3/README.md"},
-    {"source":"project:morluto/rea","target":"topic:software-reverse-engineering","relation":"README 定位为跨目标逆向工程工具","status":"source_claim","evidence":"https://github.com/morluto/rea/blob/9af0b6113c81803f88ec7d242e8fabaaa5d7f1f3/README.md"}
-  ]
-}
+{"nodes":[{"id":"project:morluto/rea","label":"REA","type":"project"},{"id":"protocol:mcp","label":"MCP","type":"protocol"},{"id":"topic:software-reverse-engineering","label":"软件逆向工程","type":"topic"}],"edges":[{"source":"project:morluto/rea","target":"protocol:mcp","relation":"README 描述通过 MCP 提供逆向分析工具","status":"source_claim","evidence":"https://github.com/morluto/rea/blob/0beedcd712e39a7d93e4558ee56fd596eaa22838/README.md"},{"source":"project:morluto/rea","target":"topic:software-reverse-engineering","relation":"README 将项目定位为多类目标的逆向分析工具","status":"source_claim","evidence":"https://github.com/morluto/rea/blob/0beedcd712e39a7d93e4558ee56fd596eaa22838/README.md"}]}
 ```
