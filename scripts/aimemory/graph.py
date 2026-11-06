@@ -142,6 +142,25 @@ def sync(root, apply=False, wait=False, timeout=900):
                 "documents": [{"id": d["id"], "path": d["path"], "sha256": d["sha256"],
                                "nodes": len(d["graph"].get("nodes", [])), "edges": len(d["graph"].get("edges", []))} for d in documents],
                 "generation_enabled": False}
+    expected = {doc["path"]: doc["sha256"] for doc in documents}
+    try:
+        from .state_manager import local_index
+        active = local_index(root).get("active") or {}
+    except (OSError, ValueError):
+        active = {}
+    if not isinstance(active, dict):
+        active = {}
+    active_documents = active.get("documents")
+    active_inventory = ({doc.get("path"): doc.get("sha256") for doc in active_documents}
+                        if isinstance(active_documents, list)
+                        and all(isinstance(doc, dict) for doc in active_documents) else {})
+    if (active.get("status") == "processed" and active.get("revision")
+            and isinstance(active_documents, list) and len(active_inventory) == len(active_documents)
+            and active_inventory == expected):
+        return {"revision": active["revision"], "status": "processed",
+                "documents": len(active_documents), "entities": active.get("entities"),
+                "relationships": active.get("relationships"), "generation_enabled": False,
+                "unchanged": True}
     result = api("/memory/sync", {"documents": documents})
     json_write(Path(root) / "storage/lightrag/submission.json", result)
     if wait:

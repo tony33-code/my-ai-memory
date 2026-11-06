@@ -6,70 +6,54 @@ record_kind: knowledge_card
 card_id: mika-android-ai-assistant
 subcategory: AI 助手与自动化
 graph_include: true
-summary: Mika 是 Android 手机上运行的 AI 助理，可通过后台屏幕操作 App 和网页；模型由用户配置，支持连接局域网中的自托管服务。
+summary: Mika 是运行于 Android 手机上的 AI 助理，可在后台屏幕操作 App 和网页，并连接云端或自托管模型服务。
 key_points:
-- 项目文档列出 Android 11+ 用于聊天、浏览器和文件，Android 12+ 可操作手机 App，并推荐 Android 14+。
-- 可配置 Ollama、LM Studio 等本地模型服务；GPU 是否可用取决于服务端及其驱动，项目没有验证 AMD/ROCm 或 RX 9070。
-- 默认询问模式仅对消费金额相关动作询问；发送消息、提交表单、删除和改设置等操作会直接执行。
-- 固定版本根目录采用 Apache-2.0；项目仍处于 Beta，第三方组件另有各自许可。
+- README 列出 Android 11+ 用于聊天、浏览器和文件，Android 12+ 可操作手机 App，推荐 Android 14+。
+- 默认询问模式仅对花钱动作先询问；发送消息、发帖、提交表单、删除和改设置可直接执行。
+- README 声称没有 Mika 服务器、对话和运行记录保存在本机；本次未在 Android 设备实测。
 repositories:
 - https://github.com/wangzan101/mika
 archive_manifests:
 - storage/repositories/wangzan101/mika/versions/ebb0e44750d80aabb6b642c69908825d6b1a8107/manifest.json
+- storage/repositories/wangzan101/mika/versions/8d97468a75917a7966792dc486a5632971f26e7e/manifest.json
 discovery_urls:
 - https://github.com/wangzan101/mika
+- https://x.com/wangzan101/status/2115957353648664966?s=12
 ---
 
 # Mika：Android 后台屏幕 AI 助理
 
 ## 项目要点
 
-固定版本 README 将 Mika 描述为安装在 Android 手机上的 AI 助理：通过单独的后台屏幕操作第三方 App，并在内置浏览器中处理网页；主屏仍可供用户继续使用。项目还提供定时任务、对话记忆、文件处理和 Android 本机 Linux 沙箱等功能，均为仓库自述，未在本机安装或实测。[简体中文 README](https://github.com/wangzan101/Mika/blob/ebb0e44750d80aabb6b642c69908825d6b1a8107/README.zh-CN.md)
+固定提交 README 将 Mika 描述为 Android 手机上运行的 AI 助理：通过独立后台屏观察并操作第三方 App，用户可继续使用主屏；它也提供内置浏览器、定时任务、对话记忆、文件处理和 Linux 沙箱等功能。README 提供悬浮胶囊、语音输入以及电脑端通过 CLI、Skill 或 MCP 派发任务的入口。这些均为仓库自述，本次未安装 App 或操作真实设备。
 
-Mika 不自带模型。模型文档支持填写自定义服务端地址，并列出 Ollama、LM Studio 等在电脑或局域网运行的服务；手机与服务端可处在同一 Wi-Fi 网络中。对 RX 9070 设备来说，可以把 Mika 当作 Android 客户端，尝试连接该电脑上运行的模型服务；实际是否调用 AMD GPU 取决于服务端、操作系统、驱动和模型后端，仓库没有 Radeon、ROCm 或 RX 9070 兼容性证据。[模型配置文档](https://github.com/wangzan101/Mika/blob/ebb0e44750d80aabb6b642c69908825d6b1a8107/docs/models.md)
+README 列出 Android 11+ 用于聊天、浏览器和文件；Android 12+ 支持 App 操作，并推荐 Android 14+。执行 App 配对需要无线调试，单纯聊天、上网和处理文件可以跳过。
 
-项目文档给出的系统要求为：Android 11 及以上用于聊天、上网和文件功能；Android 12 及以上可操作手机 App，并推荐 Android 14 及以上。操作手机 App 前需按设置向导配对无线调试；只使用聊天、浏览器和文件功能可跳过配对。[简体中文 README](https://github.com/wangzan101/Mika/blob/ebb0e44750d80aabb6b642c69908825d6b1a8107/README.zh-CN.md)
+Mika 不自带模型。README 列出可配置的自托管服务（如 Ollama、LM Studio），以及多个云服务商和账号登录选项。是否使用手机或服务端 GPU 取决于模型服务与驱动，当前提交没有提供 AMD/ROCm 或 RX 9070 的独立兼容验证。
 
-## 限制
+## 隐私与操作边界
 
-项目仍标注为早期 Beta；免责声明称目前主要在一台 Android 14 手机上测试，其他设备可能存在未遇到的问题。自动化操作第三方 App 或网站可能违反其用户协议，使用风险由用户承担。[免责声明](https://github.com/wangzan101/Mika/blob/ebb0e44750d80aabb6b642c69908825d6b1a8107/docs/disclaimer.md)
+README 声称 Mika 没有自有服务器，对话、运行记录与加密保存的 API Key 留在手机；模型请求会发送给用户配置的服务商。这些是项目声明，本次未检查网络流量。
 
-默认询问模式并不代表每次操作都会确认：文档说明它只会在下单、提交订单或确认应付金额等消费步骤前询问；发送消息、发帖、提交表单、删除及改设置会直接执行。自主模式下连消费步骤也不预先询问。启用前应结合任务检查操作范围和结果。[询问与自主](https://github.com/wangzan101/Mika/blob/ebb0e44750d80aabb6b642c69908825d6b1a8107/docs/modes.md)
-
-根目录许可证为 Apache-2.0；第三方组件许可证另见项目的第三方声明。[LICENSE](https://github.com/wangzan101/Mika/blob/ebb0e44750d80aabb6b642c69908825d6b1a8107/LICENSE) [第三方组件说明](https://github.com/wangzan101/Mika/blob/ebb0e44750d80aabb6b642c69908825d6b1a8107/docs/disclaimer.md)
-
-未在本机 Android 设备上安装 Mika，也未测试其连接本地模型服务或调用 Radeon GPU。
+默认询问模式只会在下单、付款等花钱步骤前询问；发送消息、发帖、提交表单、删除和修改设置等动作会直接执行。自主模式下消费动作也可能不预先询问。使用自动化前应按项目模式说明检查权限和任务范围。
 
 ## 来源
 
 - Repository: https://github.com/wangzan101/Mika
-- Discovery URL: https://github.com/wangzan101/mika
-- Capture record: `tools/2026-10-31-124556.md`
+- Discovery URLs: https://github.com/wangzan101/mika; https://x.com/wangzan101/status/2115957353648664966?s=12
+- Capture records: `tools/2026-10-31-124556.md`; `tools/2026-10-31-234709.md`
 - Archived code: `storage/repositories/wangzan101/mika/mirror.git`
-- Commit: `ebb0e44750d80aabb6b642c69908825d6b1a8107` (tag `v0.1.33`)
-- README: https://github.com/wangzan101/Mika/blob/ebb0e44750d80aabb6b642c69908825d6b1a8107/README.zh-CN.md
-- Models: https://github.com/wangzan101/Mika/blob/ebb0e44750d80aabb6b642c69908825d6b1a8107/docs/models.md
-- Modes: https://github.com/wangzan101/Mika/blob/ebb0e44750d80aabb6b642c69908825d6b1a8107/docs/modes.md
-- License: https://github.com/wangzan101/Mika/blob/ebb0e44750d80aabb6b642c69908825d6b1a8107/LICENSE
-- Archive manifest: `storage/repositories/wangzan101/mika/versions/ebb0e44750d80aabb6b642c69908825d6b1a8107/manifest.json`
-- Checked: 2026-11-02; archive is complete with no warnings, submodules, or LFS pointers. Full mirror size is 92,729,728 bytes, below the 100,000,000-byte threshold, so full Git history is retained.
+- Previous commit: `ebb0e44750d80aabb6b642c69908825d6b1a8107`
+- Current commit: `8d97468a75917a7966792dc486a5632971f26e7e`
+- README: https://github.com/wangzan101/Mika/blob/8d97468a75917a7966792dc486a5632971f26e7e/docs/readme/README.zh-CN.md
+- Modes: https://github.com/wangzan101/Mika/blob/8d97468a75917a7966792dc486a5632971f26e7e/docs/modes.md
+- Models: https://github.com/wangzan101/Mika/blob/8d97468a75917a7966792dc486a5632971f26e7e/docs/models.md
+- License: https://github.com/wangzan101/Mika/blob/8d97468a75917a7966792dc486a5632971f26e7e/LICENSE
+- Archive manifests: `storage/repositories/wangzan101/mika/versions/ebb0e44750d80aabb6b642c69908825d6b1a8107/manifest.json`; `storage/repositories/wangzan101/mika/versions/8d97468a75917a7966792dc486a5632971f26e7e/manifest.json`
+- Checked: 2026-11-05; the newer manifest reports a complete archive with no warnings, submodules, or LFS pointers.
 
 ## Knowledge Graph
 
 ```knowledge-graph
-{
-  "nodes": [
-    {"id": "project:wangzan101/mika", "label": "Mika", "type": "project"},
-    {"id": "capability:background-screen-app-automation", "label": "Android 后台屏操作 App 与网页", "type": "capability"},
-    {"id": "capability:local-model-service-connection", "label": "本地模型服务接入", "type": "capability"},
-    {"id": "state:beta", "label": "Beta", "type": "state"},
-    {"id": "license:apache-2.0", "label": "Apache-2.0", "type": "license"}
-  ],
-  "edges": [
-    {"source": "project:wangzan101/mika", "target": "capability:background-screen-app-automation", "relation": "README 描述 Mika 通过独立后台屏操作手机 App，并提供内置浏览器", "status": "source_claim", "evidence": "https://github.com/wangzan101/Mika/blob/ebb0e44750d80aabb6b642c69908825d6b1a8107/README.zh-CN.md"},
-    {"source": "project:wangzan101/mika", "target": "capability:local-model-service-connection", "relation": "模型文档说明可配置局域网内的 Ollama、LM Studio 等自托管服务", "status": "source_claim", "evidence": "https://github.com/wangzan101/Mika/blob/ebb0e44750d80aabb6b642c69908825d6b1a8107/docs/models.md"},
-    {"source": "project:wangzan101/mika", "target": "state:beta", "relation": "免责声明将项目标为早期 Beta", "status": "source_claim", "evidence": "https://github.com/wangzan101/Mika/blob/ebb0e44750d80aabb6b642c69908825d6b1a8107/docs/disclaimer.md"},
-    {"source": "project:wangzan101/mika", "target": "license:apache-2.0", "relation": "固定版本根目录 LICENSE 采用 Apache License 2.0", "status": "verified", "evidence": "https://github.com/wangzan101/Mika/blob/ebb0e44750d80aabb6b642c69908825d6b1a8107/LICENSE"}
-  ]
-}
+{"nodes":[{"id":"project:wangzan101/mika","label":"Mika","type":"project"},{"id":"capability:background-screen-app-automation","label":"Android 后台屏操作 App 与网页","type":"capability"},{"id":"capability:local-model-service-connection","label":"本地模型服务接入","type":"capability"},{"id":"risk:limited-confirmation-mode","label":"有限确认模式","type":"risk"},{"id":"license:apache-2.0","label":"Apache-2.0","type":"license"}],"edges":[{"source":"project:wangzan101/mika","target":"capability:background-screen-app-automation","relation":"README 描述使用后台屏幕操作手机 App 并提供内置浏览器","status":"source_claim","evidence":"https://github.com/wangzan101/Mika/blob/8d97468a75917a7966792dc486a5632971f26e7e/docs/readme/README.zh-CN.md"},{"source":"project:wangzan101/mika","target":"capability:local-model-service-connection","relation":"README 列出 Ollama、LM Studio 等服务端和云模型服务","status":"source_claim","evidence":"https://github.com/wangzan101/Mika/blob/8d97468a75917a7966792dc486a5632971f26e7e/docs/readme/README.zh-CN.md"},{"source":"project:wangzan101/mika","target":"risk:limited-confirmation-mode","relation":"README 说明默认模式仅对付款类动作先询问","status":"source_claim","evidence":"https://github.com/wangzan101/Mika/blob/8d97468a75917a7966792dc486a5632971f26e7e/docs/modes.md"},{"source":"project:wangzan101/mika","target":"license:apache-2.0","relation":"固定版本根目录许可证采用 Apache-2.0","status":"verified","evidence":"https://github.com/wangzan101/Mika/blob/8d97468a75917a7966792dc486a5632971f26e7e/LICENSE"}]}
 ```
