@@ -229,8 +229,6 @@
     const readOnly=data.read_only===true;
     const managementApiAvailable=!readOnly&&data.management_api_available===true;
     const consumerRequestsAvailable=readOnly;
-    if(readOnly){document.querySelector('.reader-caption').textContent='只读资料副本 · '+data.snapshot_id;}
-
     function captureViewState(){return {view:document.querySelector('#library-view').hidden?'graph':'library',graphMode,graphCardPath,selectedCardPath:selectedCard?.path||'',search:document.querySelector('#search').value,searchScope:document.querySelector('#search-scope').value,category:document.querySelector('#category-filter').value,subcategory:document.querySelector('#subcategory-filter').value,source:document.querySelector('#source-filter').value,read:document.querySelector('#read-filter').value,graphCategory:graphCategoryFilter.value,graphSubcategory:graphSubcategoryFilter.value,libraryScroll:document.querySelector('.library-list').scrollTop,graphScroll:document.querySelector('#graph-view').scrollTop}}
     function pushCurrentView(){viewHistory.push(captureViewState());if(viewHistory.length>30)viewHistory.shift()}
     function setTabView(view){const graph=view==='graph',global=graph&&graphMode==='global';primaryView=graph?'graph':'library';placeGraphExplorerBar(global);document.querySelector('#library-view').hidden=graph;document.querySelector('#graph-view').hidden=!graph;document.querySelector('#library-tab').classList.toggle('active',!graph);document.querySelector('#graph-tab').classList.toggle('active',graph);document.body.classList.toggle('global-graph-active',global)}
