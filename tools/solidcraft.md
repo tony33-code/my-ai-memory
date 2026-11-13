@@ -55,7 +55,7 @@ SolidCraft 是参数化 3D CAD 工具，面向需要从草图和尺寸约束逐�
 
 - Repository: https://github.com/tangency-labs/solidcraft
 - Discovery URL: https://github.com/tangency-labs/solidcraft
-- Capture record: `tools/2026-10-21-091532.md`
+- Capture records: `tools/2026-10-21-091532.md`; `tools/2026-11-11-231958.md`
 - Archived code: `storage/repositories/tangency-labs/solidcraft/mirror.git`
 - Captured commit: `55587f4ac46ded0411e7e77a91e27e0e760ab5c7`
 - README: https://github.com/tangency-labs/solidcraft/blob/55587f4ac46ded0411e7e77a91e27e0e760ab5c7/README.md
