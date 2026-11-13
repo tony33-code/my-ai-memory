@@ -22,6 +22,8 @@ discovery_urls:
 
 ## 项目要点
 
+闲鱼超级管家是面向闲鱼卖家的客服与订单操作面板，把自动回复、议价、多账号、商品查询、卡券和发货等流程集中到一个界面。使用者配置账号和回复规则后，可查看消息与订单并选择自动或手动处理；实际运行还依赖项目所用的浏览器自动化和本地服务。
+
 主要功能包括关键词回复、AI 智能议价、默认及商品专属回复，多账号管理，商品搜索，订单查询与刷新，卡券管理和自动/手动发货；还列出数据统计、Excel 批量导入导出及多用户权限。
 
 项目公布的启动流程为安装 Python 依赖，在前端目录安装并构建，再运行 `python Start.py`，默认访问本机 8080 端口。后端使用 FastAPI、Python 3.11+、SQLite、Playwright、WebSocket 和 Asyncio；前端使用 React 18、TypeScript、Vite、Tailwind CSS、Framer Motion 和 Zustand。

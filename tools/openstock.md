@@ -23,6 +23,8 @@ discovery_urls:
 
 ## 项目要点
 
+OpenStock 是面向个人投资者的股票信息与市场情绪仪表盘，把公司资料、财务数据、图表和 watchlist 放在一个网页应用中，也可选接新闻、社交平台与预测市场信息。使用者配置 Finnhub 等数据服务并选择关注标的，获得搜索、公司查看和市场概览；附加数据依赖各自配置。
+
 - 功能列有股票搜索、个人 watchlist、公司资料和财务信息、TradingView 图表、市场概览，以及可选的 Reddit、X、新闻和 Polymarket 情绪信息。
 - 项目要求欢迎邮件会使用 Gemini，另有每周新闻邮件流程；原 X 帖把邮件摘要描述为每日生成，二者频率不一致，项目文档标为每周摘要。
 - 快速启动需要 Node.js 20+、MongoDB 连接和 Finnhub API key；邮件、Gemini、Adanos 与生产部署的 Inngest 等配置按功能需要提供。

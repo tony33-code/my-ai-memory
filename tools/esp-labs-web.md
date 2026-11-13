@@ -23,6 +23,8 @@ discovery_urls:
 
 ## 项目要点
 
+ESP Labs Web 是面向 ESP32-S3 的交互式实验指南，把硬件知识、接线说明、烧录操作和代码阅读放在网页中，方便跟着实验理解开发板的引脚和外设。用户选择实验后查看目标、接线、命令和模拟结果；固件源码从关联仓库读取，详细入口见下文。
+
 实验页展示目标、引脚、接线、烧录命令和模拟器预期结果。代码阅读功能从单独的 `agharsallah/esp-labs` 仓库读取实验固件；浏览器中的 Tour、Story 和 Explore 模式用于逐步查看代码。资料页整理 ESP32-S3 引脚、外设、存储器、时钟和功耗信息，并链接到 Espressif 文档章节。
 
 项目包含 React、TypeScript 和 Vite 技术栈，称指南支持 11 种语言并适配手机页面。README 提供的在线入口为 https://esp-labs-web.vercel.app。

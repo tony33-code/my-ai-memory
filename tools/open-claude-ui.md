@@ -24,6 +24,8 @@ discovery_urls:
 
 ## 项目要点
 
+Open Claude UI 是一个用于研究和复刻 Claude 风格界面的前端项目，提供 React/TypeScript 组件与样式层，适合检查界面布局或作为界面原型参考。它是界面实现素材，不代表 Claude 官方应用或模型服务；实际接入后端与功能需另行确认。
+
 项目约有 30 个组件模块、React/TypeScript/Tailwind 技术栈和独立 CSS token 层，并称其为 clean-room recreation、未用专有二进制素材。以上未独立审计，详见[固定 README](https://github.com/Caho1/open-claude-ui/blob/638800b8a4cee4513c8763c3df0ecf8a77b32379/README.md)。项目声明 MIT；该声明不代替对商标、第三方素材和权利边界的审查。
 
 ## 判断

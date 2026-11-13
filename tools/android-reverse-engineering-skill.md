@@ -24,7 +24,9 @@ discovery_urls:
 
 ## 项目要点
 
-固定版本 README 将它描述为 Claude Code Skill：先对 APK/XAPK 做框架、网络栈和混淆程度初筛，再用 jadx 等工具反编译 APK、XAPK、JAR 或 AAR；可追踪 Activity/Fragment 到网络调用的路径，并提取 URL、端点、认证头和请求签名线索。README 还列出 Kotlin 元数据名称恢复，以及 Retrofit、OkHttp、Volley、Ktor、Apollo 等框架的分析。[README](https://github.com/SimoneAvogadro/android-reverse-engineering-skill/blob/0c7cf89830993df7dfc178498f69952262808bea/README.md)
+这是供 Claude Code 调用的 Android 静态分析 Skill，目的是把安装包里的代码结构和网络请求路径整理成可检查的线索。它能初步识别应用框架、网络库与混淆情况，结合 jadx 等工具查看 APK/XAPK，也接受 JAR/AAR；分析内容包括 Activity/Fragment 到网络调用的关系、URL 与 API 端点、认证头和请求签名线索，并可处理 Kotlin 名称恢复及 Retrofit、OkHttp、Volley、Ktor、Apollo 等调用方式。[README](https://github.com/SimoneAvogadro/android-reverse-engineering-skill/blob/0c7cf89830993df7dfc178498f69952262808bea/README.md)
+
+使用时把待分析文件交给 Skill，先做结构初筛，再按需要深入反编译和追踪调用；结果是供开发者复核的代码结构与接口线索，仍需结合授权范围和实际服务行为判断。
 
 ## 限制
 

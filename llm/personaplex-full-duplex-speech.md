@@ -22,6 +22,8 @@ discovery_urls:
 
 ## 项目要点
 
+PersonaPlex 是实时全双工语音对话模型，目标是在用户说话时持续听取并生成语音回应，而不是等一句话结束后再走独立的识别和合成阶段。使用者提供文字角色设定和语音条件，模型输出带有指定角色与声音特征的对话音频；项目另提供本地 Web 服务和离线 WAV 示例。
+
 PersonaPlex 可进行实时、全双工语音到语音对话：文本 role prompt 提供角色设定，音频条件提供语音特征；项目称训练混合了合成与真实对话，并基于 Moshi 架构和权重。[项目文档](https://github.com/nvidia/personaplex/blob/3428dfd95309a7f3c84fd93259ded0f810d1ff91/README.md#L1-L10)
 
 README 的安装步骤是安装 Opus 开发库、安装 `moshi/` 包、接受 Hugging Face 上的 PersonaPlex 模型许可并配置 `HF_TOKEN`，然后运行带临时 SSL 证书的服务。显存不足时可尝试 `--cpu-offload`，但需要额外安装 accelerate。[项目文档](https://github.com/nvidia/personaplex/blob/3428dfd95309a7f3c84fd93259ded0f810d1ff91/README.md#L12-L52)

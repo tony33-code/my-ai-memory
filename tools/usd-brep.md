@@ -22,6 +22,8 @@ discovery_urls:
 
 ## 项目要点
 
+USD BRep 是围绕 OpenUSD 的 NURBS 边界表示建模库，为 C++/Python 工程提供以精确曲面和实体表达 CAD 几何的基础组件。开发者获取仓库及其构建依赖后，可在 USD 工作流中处理 BRep 几何；运行入口、平台依赖与资产要求见项目 README。
+
 项目文档：[README](https://github.com/NVIDIA-Omniverse/usd-brep/blob/c9c5979f04cea8c38213004d4f04df0dcfb40d05/README.md)。
 
 项目将该仓库描述为基于 NURBS 的 BRep 建模库，提供 C++/Python 相关代码，并说明使用 repo 工具与 Packman 获取 OpenUSD、Python、pybind11 和其他构建依赖。Windows 构建要求 Visual Studio C++ 工具链与 Windows SDK；Linux 需要 build-essential。项目要求 Git LFS 用于仓库中的大型测试/示例资产。

@@ -24,6 +24,8 @@ discovery_urls:
 
 ## 项目要点
 
+SOMA 是面向 Agent 协作的参数化 CAD 桌面工作区，把代码编辑、终端、三维查看器和模型历史放在一起，让 Agent 能按规则修改几何而用户仍可检查结果。用户描述零件目标或调整参数，Agent 调用建模命令后可查看剖切、尺寸和装配状态，再导出制造文件；早期原型的边界见下文。
+
 SOMA 提供代码工作区、终端、模型查看器、版本历史，以及供 Agent 使用的规则和命令。
 
 功能包括参数编辑、部件测量、剖切与爆炸视图、标准件、STEP 导入、制造技能、强度分析、动画和 STEP/STL/3MF/DXF/PDF 导出。文档提供 Windows、Linux 和 Apple Silicon macOS 安装包说明，并称安装包包含 Python、CadQuery、Git 和 CalculiX。

@@ -22,6 +22,8 @@ discovery_urls:
 
 ## 项目要点
 
+Sol-Engine 是面向视频扩散模型的推理加速研究与工具集合，目标是在保留生成质量的前提下减少去噪和视频 Transformer 的计算开销。它汇集缓存、量化、内核融合、稀疏注意力和 token pruning 等方法，并给出多个模型的性能示例；使用时需按模型、分辨率和硬件选择路径，不能直接套用单一速度数字。
+
 加速方法包括去噪步缓存、量化、DiT 内核融合、视频稀疏注意力和 token pruning。性能示例覆盖 SANA-Video、Cosmos、LTX、Wan、HunyuanVideo、LingBot 和 MiniMax-H3；各数据使用不同模型、分辨率、GPU 数量和基线。MiniMax-H3 的结果针对 8×B200，不能直接作为其他设备的速度预期。[方法与性能报告](https://github.com/NVlabs/Sana/blob/d73004463eb76a6a94ae46307cb4e4d20a13eb76/README.md#L27-L72) [方法列表](https://github.com/NVlabs/Sana/blob/d73004463eb76a6a94ae46307cb4e4d20a13eb76/README.md#L73-L90)
 
 复现流程需要配置 Conda、安装项目、调整 CUDA-JIT 并下载 Hugging Face 权重。项目还把更多后端和无需人在环中的 Agent 流程列为后续工作。[安装与计划](https://github.com/NVlabs/Sana/blob/d73004463eb76a6a94ae46307cb4e4d20a13eb76/README.md#L109-L143)

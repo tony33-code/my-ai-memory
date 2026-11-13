@@ -22,6 +22,8 @@ discovery_urls:
 
 ## 项目要点
 
+LingBot-Map 是从单目 RGB 视频连续重建场景并估计相机轨迹的模型，面向长序列视觉建图。README 描述其流式架构和内部记忆机制，项目数据应理解为模型处理视频后形成的场景几何与位姿结果，而不是单帧物体分类。
+
 固定版本文档：[README](https://github.com/robbyant/lingbot-map/blob/b9dd1b1de535e6d36e777fb42b8433c781bfd783/README.md)。
 
 项目报告该模型采用 feed-forward streaming 架构，重点描述 anchor context、pose-reference window 和 trajectory memory；也报告约 20 FPS、518×378 输入和超过 10,000 帧长序列的推理数据。上述性能数字是仓库自述，未在本机或独立基准中验证。README 链接到论文、项目页与模型下载页；模型文件不作为本代码快照的一部分描述。

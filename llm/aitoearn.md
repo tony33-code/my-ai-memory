@@ -23,6 +23,8 @@ discovery_urls:
 
 ## 项目要点
 
+AiToEarn 把内容生成、社交平台发布、互动运营和商家推广结算放在同一平台，服务于创作者与品牌的内容营销流程。用户可从创作和草稿开始，继续安排发布与互动，再查看推广任务结算；各环节由下列模块和渠道组成，实际平台接入情况以限制说明为准。
+
 Monetize 提供商家推广任务与按 CPS/CPE/CPM 结算；Publish 支持多平台内容分发和日历排期；Engage 通过浏览器插件执行点赞、收藏、关注、评论回复及品牌监测；Create 支持视频、图文与批量草稿生成。项目包含抖音、小红书、快手、哔哩哔哩、视频号、公众号、TikTok、YouTube、Facebook、Instagram、Threads、X、Pinterest 和 LinkedIn。
 
 项目包含网站直接使用、OpenClaw、Claude/Cursor 等助手、Docker 部署和源码开发五种入口；部分集成路径需要 API Key。运行要求包括 Node.js 20.18.x、pnpm workspace；Docker 部署需另行配置。功能、平台覆盖和变现流程未在本机验证。

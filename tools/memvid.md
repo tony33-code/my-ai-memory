@@ -23,6 +23,8 @@ discovery_urls:
 
 ## 项目要点
 
+Memvid 是把文本、记忆索引和检索能力封装进单一文件的 AI 记忆层，面向需要持久保存上下文的 Agent 和知识应用。用户通过 SDK 或 CLI 写入资料、追加新记忆并查询历史状态，得到可检索的记忆结果；具体格式和组件见下文。
+
 Smart Frames 支持追加写入、查询历史状态和时间线检查；Living Memory Engine 还提供 `.mv2` Capsule Context、时间回溯调试和压缩选择机制。仓库包含 Rust core、Python SDK、Node.js SDK 和 CLI。
 
 项目将应用场景列为长周期 Agent、知识库、离线系统、代码理解、客户支持和个人知识管理等。它还展示 LoCoMo 等基准结果，并使用“准确率、时延、吞吐量”作宣传性比较。

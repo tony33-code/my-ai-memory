@@ -23,6 +23,8 @@ discovery_urls:
 
 ## 项目要点
 
+Editorial Vision Studio 是帮助用户规划图像风格和构图的 Skill，目标是在生成前先明确视觉方向，再根据结果逐轮修正最明显的问题。输入可以是主题、参考图和目标用途；Skill 输出美术方向与生成指令，图像需交给外部生成工具制作。
+
 `ivory postcard`、`vintage travel poster` 和 `papercraft diorama` 是独立预设。流程会按结果问题评分，优先修正最明显的一层，最多迭代三轮；固定色盘、字体和材质可用于延续系列作品。Skill 需显式调用，仓库本身不生成图像。
 
 ## 判断

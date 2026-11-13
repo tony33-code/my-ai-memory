@@ -23,6 +23,8 @@ discovery_urls:
 
 ## 项目要点
 
+3D Model Anything 是从房间扫描和照片资料重建可编辑 Three.js 场景的项目，目标是把现场空间变成可浏览、可继续修改的模型。输入包括 iPhone/iPad LiDAR 扫描、照片和尺寸信息，Agent Skill 引导多轮检查、修整和对照渲染；它不是拍一张照片就生成完美 CAD 的一键工具。
+
 查看器提供娃娃屋、漫游、俯视和线框等视图；Agent skill 指导检查测量与照片、创建模型并对比渲染结果。
 
 项目公布的查看器开发方式为 Node.js 22.12 及以上版本、npm ci 和 npm run dev。它说明原始扫描和照片集合没有随办公室示例分发，Scan 与 Overlay 模式在示例中关闭。

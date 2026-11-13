@@ -24,6 +24,8 @@ discovery_urls:
 
 ## 项目要点
 
+Google ARTEMIS 是面向 Android 应用测试与设备操作的自然语言自动化工具，能把测试指令转成界面动作，并从设备收集截图和日志。它同时提供 Web 控制台、MCP、CLI 和 Python SDK，适合人工试用、Agent 操作或接入测试框架；输入是连接的 Android 设备/模拟器与任务描述。
+
 ARTEMIS 可通过无障碍节点、坐标和视觉定位操控 Android 界面，并提供 Web 测试控制台、MCP Server、命令行和 Python SDK。MCP 可让 AI IDE 连接设备执行测试、复现问题并收集 Logcat 与截图；SDK 可接入自动化框架或 CI/CD。快速开始要求连接已开启 USB 调试的 Android 设备或模拟器：Windows 运行 `start.bat`，其他平台运行 `start.sh`。启动脚本会配置 ADB、scrcpy、FFmpeg 与 Python/uv 依赖。
 
 项目定义 Flash 与 Pro 两种执行配置：项目报告 Flash 通常每步约 3–5 秒，但不提供任务计划、安全检查和最终复核；Pro 引入计划、执行前检查与退出复核，单步更慢。首次任务会在手机上安装 Accessibility Helper 读取屏幕结构，项目要求可卸载、可切换 UIAutomator2，并称助手只在手机本地监听。部署前应理解其无障碍权限和设备操作范围。

@@ -23,6 +23,8 @@ discovery_urls:
 
 ## 项目要点
 
+Breeze TTS 2 是中英文语音生成模型，除文本转语音外，还提供参考音色克隆、描述式声音设计和表达控制，适用于需要生成或调整说话声音的流程。输入可是一段文本、参考音频或声音描述，按下文选择推理接口；模型和硬件条件保持按项目文档记录。
+
 项目支持三类使用方式：提供参考音频与完整准确的逐字稿来克隆声音；仅用自然语言描述来设计声音；或在参考音频基础上用指令调整语气、情绪、节奏和表达。文本中可用标记加入笑、咳嗽、叹气等 vocal events，中文示例使用方括号标记。项目提供 PyTorch 命令行推理、单并发流式 API 和批量 API。
 
 运行环境是 Linux、Python 3.10+、CUDA-capable NVIDIA GPU 和独立获取的 Breeze TTS 2 checkpoint。项目称 eager 路径约需 7.7 GiB GPU 显存，建议 12 GB 显卡；`--fast-all` 路径约需 14.4 GiB，建议 24 GB 显卡。项目报告 warmed-up fast path 在 NVIDIA H100 上 TTFA 低于 40 ms、RTF 为 0.32；这些数值是仓库自述，未独立测量。
