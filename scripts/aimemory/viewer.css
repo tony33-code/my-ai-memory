@@ -77,38 +77,13 @@ header h1 {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.search-feedback-row {
-  margin-top: 8px;
-}
-.search-feedback-row[hidden],
-body.global-graph-active .search-feedback-row {
-  display: none;
-}
-.search-feedback-line {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.search-feedback {
-  flex: 1;
-  margin: 0;
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 1.5;
-}
-.search-reset {
+.search-hit-position {
   flex: 0 0 auto;
-  border: 1px solid var(--line-accent);
-  border-radius: 7px;
-  padding: 5px 9px;
-  background: var(--panel2);
-  color: var(--text);
-  font-size: 11px;
-  cursor: pointer;
-}
-.search-reset:hover {
-  border-color: var(--focus);
   color: var(--focus);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .toolbar input,
 .toolbar select {
@@ -297,9 +272,13 @@ body.global-graph-active .search-feedback-row {
 mark.search-highlight {
   padding: 0 2px;
   border-radius: 3px;
-  background: #f3c86b;
-  color: #1c211d;
+  background: #fff2b8;
+  color: #30280e;
   font-weight: 700;
+}
+mark.search-highlight.search-current {
+  background: #ffd43b;
+  color: #2b2000;
 }
 .detail-panel {
   position: sticky;
@@ -2050,11 +2029,6 @@ summary:focus-visible {
     min-width: 100px;
     max-width: 120px;
   }
-  .search-feedback-line {
-    align-items: flex-start;
-    flex-wrap: wrap;
-  }
-  .search-feedback-row { margin-top: 10px; }
   .toolbar select {
     flex: 1 1 calc(50% - 8px);
     min-width: 0;
