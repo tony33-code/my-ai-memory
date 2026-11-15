@@ -2636,6 +2636,18 @@
     "storage/web/web-b7884da985bf42b8710f/9709286839b27a88/page.html": {
       "size": 297176,
       "sha256": "9709286839b27a880a546a9674ce2262bfcb82774216d9452da2587424c35dbd"
+    },
+    "storage/web/web-bb6e58f548947f8de299/fa74c773d210e111/content.md": {
+      "size": 10636,
+      "sha256": "b9a453b9c4b0a5eb9c16c3ac834cdc9a03b26bafff6a8fad5f689080ed09a165"
+    },
+    "storage/web/web-bb6e58f548947f8de299/fa74c773d210e111/manifest.json": {
+      "size": 433,
+      "sha256": "0bc17273baf414b8ebe3f8fde25ab3dd908277beee6bdd2af9306bec3df12ebe"
+    },
+    "storage/web/web-bb6e58f548947f8de299/fa74c773d210e111/page.html": {
+      "size": 282337,
+      "sha256": "fa74c773d210e111eb403e2e148dbbf84bf623ac92c50d9282a35049b4b41219"
     }
   }
 }
