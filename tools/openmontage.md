@@ -6,79 +6,61 @@ record_kind: knowledge_card
 card_id: openmontage
 subcategory: AI 视频与动画制作
 graph_include: true
-summary: "OpenMontage 为 AI coding assistant 提供多阶段视频制作流程和工具，创作决策处保留人工审阅；许可证为 AGPLv3，本机未安装或运行。"
+summary: OpenMontage 将 AI 编程助手接入分阶段视频制作流程，覆盖研究、脚本、素材、剪辑与合成；仓库自述包含 12 条流水线，未本机运行验证。
 key_points:
-- "仓库自报包含 10 多种 pipeline、100 多个工具及 700 多个知识与技能文件，数量未独立盘点。"
-- "流程覆盖研究、脚本、旁白、素材、字幕和视频制作，并在关键创作决策处等待人工审批。"
-- "其他分支和标签不在当前资料范围内；依赖和可选媒体服务需按项目文档核对。"
+- 当前固定版本 README 描述参考视频分析、图像与真实视频素材、Remotion 合成及人工确认创作决策。
+- 仓库自述包含 12 条流水线、100 余种工具和 700 余项 Agent Skills；数量未独立盘点。
+- 代码采用 AGPL-3.0。当前 commit 为浅快照；此前归档保留了旧 commit 的完整历史。
 repositories:
-- https://github.com/calesthio/OpenMontage
-- https://github.com/calesthio/openmontage
+- https://github.com/OpenMontageInc/OpenMontage
+- https://github.com/openmontageinc/openmontage
 archive_manifests:
 - storage/repositories/calesthio/openmontage/versions/c8066452325cb57c8fc1ba8c2a71b6e8842e6b65/manifest.json
+- storage/repositories/openmontageinc/openmontage/versions/fecb9a1e3cc23ef84de30b272059457a427f16f8/manifest.json
 discovery_urls:
 - https://github.com/calesthio/OpenMontage
+- https://github.com/OpenMontageInc/OpenMontage
 ---
 
-# OpenMontage：由 Agent 编排的视频生产系统
+# OpenMontage：Agent 编排的视频制作
 
 ## 项目要点
 
-OpenMontage 是由 Agent 编排的视频生产系统，把研究、脚本、旁白、素材、字幕和剪辑拆成多个有状态阶段，并在创作决策处安排人工确认。用户提交视频目标后，Agent 按 pipeline 逐步生成和整理素材，Backlot 看板跟踪进度、恢复状态并检查交付；它生成的是可审核的视频项目与文件，不是完全无人参与的一键成片器。
+OpenMontage 将支持读取文件和运行代码的 AI 编程助手用于视频制作。固定版本 README 描述从参考视频分析、研究和脚本，到生成图像或检索真实动态素材、剪辑时间线与 Remotion 合成的流程；项目还提供多种制作流水线和 Agent Skills。仓库自述包含 12 条流水线、100 余种工具和 700 余项技能与制作知识文件，数量未独立盘点。[当前固定版本 README](https://github.com/OpenMontageInc/OpenMontage/blob/fecb9a1e3cc23ef84de30b272059457a427f16f8/README_zh-CN.md)
 
-项目以流程清单和阶段技能组织研究、脚本、旁白、素材、字幕和视频制作，并在创作决策处保留人工确认；还包含 Backlot 看板、状态恢复和交付前检查。仓库称有 10 多种 pipeline、100 多个工具及 700 多个知识/技能文件，数量未逐项盘点。安装要求和可选 provider 见[项目文档](https://github.com/calesthio/OpenMontage/blob/c8066452325cb57c8fc1ba8c2a71b6e8842e6b65/README.md)为准。归档的 LICENSE 文件标注 GNU AGPLv3。
+README 列出的运行条件包括 Python 3.10+、FFmpeg、Node.js 和 AI 编程助手。项目在创作过程中设置人工确认。仓库许可为 AGPL-3.0。
 
-## 核实结果
-
-- 该 commit 的仓库树没有 Git submodule，也没有 Git LFS 指针文件。
-- 仓库 LICENSE 文件为 GNU Affero General Public License v3.0。
-- README 提到 Python 3.10+、Node.js 18+ 和 FFmpeg；HyperFrames 相关部分要求 Node.js 22。实际安装前应以固定 README 为准。
-- 本机未安装依赖或运行 pipeline，不能据此确认执行成功、服务可用性或成片质量。
-
-## 判断
-
-该仓库可作为多阶段媒体生产编排、可恢复状态和人工审阅节点的工程参考。README 展示的是项目设计意图和自述能力；没有本地运行证据，工具覆盖范围、第三方 provider 兼容性及输出质量仍待验证。AGPLv3 对再分发和改动版本有相应义务，采用前应结合具体使用方式审查许可证。
+此前记录的 Backlot 看板、阶段状态恢复与交付检查对应旧归档版本；当前版本仍需结合固定 commit 的具体文档核对。旧仓库地址 `calesthio/OpenMontage` 当前重定向至 `OpenMontageInc/OpenMontage`，两次采集沿用同一张项目卡。
 
 ## 限制
 
-- 其他远端分支和标签未归档；本归档只覆盖 main 分支及其 480 个提交历史。
-- 项目的 pipeline、工具和文件数量未经独立统计。
-- 未安装或运行项目；所需 API/provider、媒体依赖和实际输出尚未验证。
-
-
-## 相关项目
-
-可与其他 AI 视频和动画制作工具比较其 Agent 编排、阶段化技能、人工确认及断点续作设计。
+本机未安装或运行，工作流、provider 兼容性和产出质量未独立验证。当前 commit `fecb9a1e3cc23ef84de30b272059457a427f16f8` 按浅快照归档，不含 Git 历史；清单未列出子模块或保留的 LFS 对象。较早的 commit `c8066452325cb57c8fc1ba8c2a71b6e8842e6b65` 另有完整历史归档。
 
 ## 来源
 
-- Repository: https://github.com/calesthio/OpenMontage
-- Discovery URL: https://github.com/calesthio/OpenMontage
-- Inbox record: tools/2026-10-19-120914.md
-- Earlier capture: tools/2026-10-10-015800-github-calesthio-openmontage.md
-- Captured commit: c8066452325cb57c8fc1ba8c2a71b6e8842e6b65
-- README: https://github.com/calesthio/OpenMontage/blob/c8066452325cb57c8fc1ba8c2a71b6e8842e6b65/README.md
-- Archive manifest: storage/repositories/calesthio/openmontage/versions/c8066452325cb57c8fc1ba8c2a71b6e8842e6b65/manifest.json
-- Checked: 2026-10-19; readme and license checked in archived commit
+- Repository: https://github.com/OpenMontageInc/OpenMontage
+- Earlier repository URL: https://github.com/calesthio/OpenMontage
+- Capture records: `tools/2026-10-10-015800-github-calesthio-openmontage.md`; `tools/2026-10-19-120914.md`; `tools/2026-11-14-220529.md`
+- Current commit: `fecb9a1e3cc23ef84de30b272059457a427f16f8`
+- Earlier archived commit: `c8066452325cb57c8fc1ba8c2a71b6e8842e6b65`
+- Current archive manifest: `storage/repositories/openmontageinc/openmontage/versions/fecb9a1e3cc23ef84de30b272059457a427f16f8/manifest.json`
+- Earlier archive manifest: `storage/repositories/calesthio/openmontage/versions/c8066452325cb57c8fc1ba8c2a71b6e8842e6b65/manifest.json`
+- Checked: 2026-11-15
 
 ## Knowledge Graph
 
 ```knowledge-graph
 {
   "nodes": [
-    {"id": "project:calesthio/openmontage", "label": "OpenMontage", "type": "project"},
-    {"id": "concept:agentic-video-production", "label": "Agent 编排的视频制作", "type": "concept"},
-    {"id": "component:openmontage-backlot", "label": "Backlot 看板", "type": "component"},
-    {"id": "workflow:human-approval-gates", "label": "人工审批节点", "type": "workflow"},
-    {"id": "runtime:remotion", "label": "Remotion", "type": "technology"},
-    {"id": "runtime:hyperframes", "label": "HyperFrames", "type": "technology"}
+    {"id": "project:openmontage", "label": "OpenMontage", "type": "project"},
+    {"id": "concept:agentic-video-production", "label": "Agent 视频制作", "type": "concept"},
+    {"id": "tool:remotion", "label": "Remotion", "type": "tool"},
+    {"id": "workflow:human-approval-gates", "label": "人工确认节点", "type": "workflow"}
   ],
   "edges": [
-    {"source": "project:calesthio/openmontage", "target": "concept:agentic-video-production", "relation": "README 描述 coding assistant 编排多阶段视频制作", "status": "source_claim", "evidence": "https://github.com/calesthio/OpenMontage/blob/c8066452325cb57c8fc1ba8c2a71b6e8842e6b65/README.md"},
-    {"source": "project:calesthio/openmontage", "target": "component:openmontage-backlot", "relation": "README 描述 Backlot 看板", "status": "source_claim", "evidence": "https://github.com/calesthio/OpenMontage/blob/c8066452325cb57c8fc1ba8c2a71b6e8842e6b65/README.md"},
-    {"source": "project:calesthio/openmontage", "target": "workflow:human-approval-gates", "relation": "README 描述关键创作阶段的人工作审阅", "status": "source_claim", "evidence": "https://github.com/calesthio/OpenMontage/blob/c8066452325cb57c8fc1ba8c2a71b6e8842e6b65/README.md"},
-    {"source": "project:calesthio/openmontage", "target": "runtime:remotion", "relation": "README 提及 Remotion 视频渲染", "status": "source_claim", "evidence": "https://github.com/calesthio/OpenMontage/blob/c8066452325cb57c8fc1ba8c2a71b6e8842e6b65/README.md"},
-    {"source": "project:calesthio/openmontage", "target": "runtime:hyperframes", "relation": "README 提及 HyperFrames 并说明 Node.js 22 要求", "status": "source_claim", "evidence": "https://github.com/calesthio/OpenMontage/blob/c8066452325cb57c8fc1ba8c2a71b6e8842e6b65/README.md"}
+    {"source": "project:openmontage", "target": "concept:agentic-video-production", "relation": "提供编排式视频制作工作流", "status": "source_claim", "evidence": "https://github.com/OpenMontageInc/OpenMontage/blob/fecb9a1e3cc23ef84de30b272059457a427f16f8/README_zh-CN.md"},
+    {"source": "project:openmontage", "target": "tool:remotion", "relation": "使用其进行视频合成", "status": "source_claim", "evidence": "https://github.com/OpenMontageInc/OpenMontage/blob/fecb9a1e3cc23ef84de30b272059457a427f16f8/README_zh-CN.md"},
+    {"source": "project:openmontage", "target": "workflow:human-approval-gates", "relation": "项目流程描述包含创作决策确认", "status": "source_claim", "evidence": "https://github.com/OpenMontageInc/OpenMontage/blob/fecb9a1e3cc23ef84de30b272059457a427f16f8/README_zh-CN.md"}
   ]
 }
 ```
