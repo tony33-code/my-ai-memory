@@ -2613,6 +2613,18 @@
       "size": 136482,
       "sha256": "0e2b4a9c6e92f5e79ff4423333ec36b2ebe2ebcf933085bb76dbf706a0a71a9b"
     },
+    "storage/web/web-6df78cbff478a3d23d3b/8ca2b48e1d8ab755/content.md": {
+      "size": 14652,
+      "sha256": "ad422069b6dcfc8cb115d360fc0bb15a4508be5f323441dfabcb210d45cc7cac"
+    },
+    "storage/web/web-6df78cbff478a3d23d3b/8ca2b48e1d8ab755/manifest.json": {
+      "size": 451,
+      "sha256": "0635d17c6e1027aa81bb68bd6e6ffc3770596a1cbc59cf05314227ecdc3139ad"
+    },
+    "storage/web/web-6df78cbff478a3d23d3b/8ca2b48e1d8ab755/page.html": {
+      "size": 272209,
+      "sha256": "8ca2b48e1d8ab75584ec2a97789a08837a5c39cb06d268bd55d17e7af383f2ce"
+    },
     "storage/web/web-7e5e82e5ecd6b21b6ff9/9eb4d7e688b4a3a6/content.md": {
       "size": 34882,
       "sha256": "4991713909b77bd34266c329cefde6e7d98d19667e19395f3498dcc6f72d6e2c"
