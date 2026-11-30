@@ -19,6 +19,10 @@ def visible_data(root, snapshot):
     blocked = state_manager.blocked_cards(root)
     cards = [card for card in snapshot.data['cards'] if card['id'] not in blocked]
     paths = {card['path'] for card in cards}
+    topic_summaries = [
+        summary for summary in snapshot.data.get('topic_summaries', [])
+        if set(summary['metadata'].get('related_cards', [])).intersection(paths)
+    ]
     nodes = []
     visible_nodes = set()
     for node in snapshot.data['nodes']:
@@ -31,7 +35,8 @@ def visible_data(root, snapshot):
              and edge.get('target') in visible_nodes]
     lifecycle_event_ids = sorted(row['event_id'] for row in state_store.business(root)
                                  if row['object_type'] == 'card' and row['field'] == 'lifecycle')
-    return {**snapshot.data, 'cards': cards, 'nodes': nodes, 'edges': edges,
+    return {**snapshot.data, 'cards': cards, 'topic_summaries': topic_summaries,
+            'nodes': nodes, 'edges': edges,
             'lifecycle_event_ids': lifecycle_event_ids,
             'read_only': True, 'snapshot_id': snapshot.id}
 

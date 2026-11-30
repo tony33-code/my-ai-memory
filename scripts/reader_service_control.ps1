@@ -34,3 +34,33 @@ function Stop-KnownReaderService {
     }
     throw "Reader service on port $Port did not stop."
 }
+
+function Ensure-KnownReaderService {
+    param(
+        [Parameter(Mandatory = $true)][int]$Port,
+        [Parameter(Mandatory = $true)][string]$PythonPath
+    )
+
+    $url = "http://127.0.0.1:$Port"
+    $readerReady = $false
+    try {
+        $health = Invoke-RestMethod -Uri "$url/api/health" -TimeoutSec 2
+        $readerReady = $health.status -eq 'ready' -and $health.role -eq 'reader'
+    } catch { }
+
+    if (-not $readerReady) {
+        $launchReader = "import subprocess,sys; out=open('storage/reader-server.stdout.log','ab'); err=open('storage/reader-server.stderr.log','ab'); subprocess.Popen([sys.executable,'scripts/reader_server.py'],stdin=subprocess.DEVNULL,stdout=out,stderr=err,creationflags=subprocess.CREATE_NO_WINDOW,close_fds=True)"
+        & $PythonPath -c $launchReader
+        if ($LASTEXITCODE -ne 0) { throw 'Could not start the knowledge reader process.' }
+        for ($attempt = 0; $attempt -lt 20; $attempt++) {
+            Start-Sleep -Milliseconds 500
+            try {
+                $health = Invoke-RestMethod -Uri "$url/api/health" -TimeoutSec 2
+                if ($health.status -eq 'ready' -and $health.role -eq 'reader') { $readerReady = $true; break }
+            } catch { }
+        }
+    }
+
+    if (-not $readerReady) { throw 'Knowledge reader did not become ready. Check storage/reader-server.stderr.log.' }
+    Write-Host "Knowledge reader is ready: $url"
+}

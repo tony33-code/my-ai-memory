@@ -33,6 +33,7 @@
     </div>
     <nav class="tabs" aria-label="知识视图">
       <button id="library-tab" class="tab active" type="button">知识卡片</button>
+      <button id="topics-tab" class="tab" type="button">主题综述</button>
       <button id="graph-tab" class="tab" type="button">关系图</button>
     </nav>
   </header>
@@ -45,6 +46,13 @@
       <div id="card-grid" class="card-grid"></div>
     </section>
     <article id="card-detail" class="detail-panel" aria-live="polite"></article>
+  </main>
+
+  <main id="topics-view" class="library-layout" hidden>
+    <section class="library-list" aria-label="主题综述列表">
+      <div id="topic-summary-grid" class="card-grid"></div>
+    </section>
+    <article id="topic-summary-detail" class="detail-panel topic-summary-detail" aria-live="polite"></article>
   </main>
 
   <main id="graph-view" class="graph-workspace" hidden>
@@ -155,9 +163,10 @@
     function searchText(card,scopes){
       const meta=metaOf(card),values=[];
       if(scopes.title)values.push(titleOf(card));
-      if(scopes.summary)values.push(meta.summary||'');
-      if(scopes.key_points)values.push((meta.key_points||[]).join(' '));
-      if(scopes.body)values.push(searchBody(card));
+      const remainingText=card.partial?card.remainingCards.map(item=>[titleOf(item),metaOf(item).summary||'',(metaOf(item).key_points||[]).join(' ')].join(' ')).join(' '):'';
+      if(scopes.summary)values.push(card.partial?`${card.displaySummary} ${remainingText}`:meta.summary||'');
+      if(scopes.key_points)values.push(card.partial?card.remainingCards.map(item=>(metaOf(item).key_points||[]).join(' ')).join(' '):(meta.key_points||[]).join(' '));
+      if(scopes.body)values.push(card.partial?remainingText:searchBody(card));
       return values.join(' ').toLowerCase();
     }
     const matchesSearch=(card,terms,scopes)=>{if(!terms.length)return true;if(!Object.values(scopes).some(Boolean))return false;const text=searchText(card,scopes);return terms.every(term=>text.includes(term))};
@@ -203,6 +212,12 @@
       return{label:best.label+(best.score<terms.length?'（部分关键词）':''),excerpt:`${start?'…':''}${best.text.slice(start,end)}${end<best.text.length?'…':''}`};
     }
     const orderedCards=[...data.cards].sort((a,b)=>(metaOf(b).created||'').localeCompare(metaOf(a).created||'')||titleOf(a).localeCompare(titleOf(b),'zh-CN'));
+    const topicSummaries=(data.topic_summaries||[]).map(summary=>{
+      const relatedPaths=[...new Set(metaOf(summary).related_cards||[])],remainingCards=relatedPaths.map(path=>byPath.get(path)).filter(Boolean),partial=remainingCards.length<relatedPaths.length;
+      if(!remainingCards.length)return null;
+      return {...summary,remainingCards,partial,displaySummary:partial?`当前有 ${remainingCards.length} / ${relatedPaths.length} 张关联卡片有效；下面展示剩余卡片的摘要。`:metaOf(summary).summary||'跨卡片综合分析'};
+    }).filter(Boolean);
+    let selectedTopicSummary=topicSummaries[0]||null;
     let selectedCard=orderedCards[0]||null;
     let viewHistory=[];
     let pendingDeleteCard=null;
@@ -224,17 +239,17 @@
     const readOnly=data.read_only===true;
     const managementApiAvailable=!readOnly&&data.management_api_available===true;
     const consumerRequestsAvailable=readOnly;
-    function captureViewState(){return {view:document.querySelector('#library-view').hidden?'graph':'library',graphMode,graphCardPath,selectedCardPath:selectedCard?.path||'',search:document.querySelector('#search').value,searchScope:document.querySelector('#search-scope').value,category:document.querySelector('#category-filter').value,subcategory:document.querySelector('#subcategory-filter').value,source:document.querySelector('#source-filter').value,read:document.querySelector('#read-filter').value,graphCategory:graphCategoryFilter.value,graphSubcategory:graphSubcategoryFilter.value,libraryScroll:document.querySelector('.library-list').scrollTop,graphScroll:document.querySelector('#graph-view').scrollTop}}
+    function captureViewState(){return {view:!document.querySelector('#topics-view').hidden?'topics':document.querySelector('#graph-view').hidden?'library':'graph',graphMode,graphCardPath,selectedCardPath:selectedCard?.path||'',selectedTopicPath:selectedTopicSummary?.path||'',search:document.querySelector('#search').value,searchScope:document.querySelector('#search-scope').value,category:document.querySelector('#category-filter').value,subcategory:document.querySelector('#subcategory-filter').value,source:document.querySelector('#source-filter').value,read:document.querySelector('#read-filter').value,graphCategory:graphCategoryFilter.value,graphSubcategory:graphSubcategoryFilter.value,libraryScroll:document.querySelector('.library-list').scrollTop,graphScroll:document.querySelector('#graph-view').scrollTop}}
     function pushCurrentView(){viewHistory.push(captureViewState());if(viewHistory.length>30)viewHistory.shift()}
-    function setTabView(view){resetSearchNavigation();const graph=view==='graph',global=graph&&graphMode==='global';primaryView=graph?'graph':'library';placeGraphExplorerBar(global);document.querySelector('#library-view').hidden=graph;document.querySelector('#graph-view').hidden=!graph;document.querySelector('#library-tab').classList.toggle('active',!graph);document.querySelector('#graph-tab').classList.toggle('active',graph);document.body.classList.toggle('global-graph-active',global)}
-    function applyPageRoute(){const trash=location.hash==='#trash';document.querySelector('#trash-view').hidden=!trash;headerToolbar.hidden=trash;document.querySelector('header .tabs').hidden=trash;document.querySelector('#page-title').textContent=trash?'回收站':'知识阅览';if(trash){placeGraphExplorerBar(false);document.body.classList.remove('global-graph-active');const notice=sessionStorage.getItem('my-ai-memory:trash-notice:v1');if(notice){document.querySelector('#trash-status').textContent=notice;sessionStorage.removeItem('my-ai-memory:trash-notice:v1')}document.querySelector('#library-view').hidden=true;document.querySelector('#graph-view').hidden=true;refreshTrash()}else setTabView(primaryView)}
+    function setTabView(view){resetSearchNavigation();const graph=view==='graph',topics=view==='topics'&&topicSummaries.length>0,global=graph&&graphMode==='global';primaryView=graph?'graph':topics?'topics':'library';placeGraphExplorerBar(global);document.querySelector('#library-view').hidden=graph||topics;document.querySelector('#topics-view').hidden=!topics;document.querySelector('#graph-view').hidden=!graph;document.querySelector('#library-tab').classList.toggle('active',!graph&&!topics);document.querySelector('#topics-tab').classList.toggle('active',topics);document.querySelector('#graph-tab').classList.toggle('active',graph);for(const id of ['category-filter','subcategory-filter','source-filter','read-filter'])document.querySelector('#'+id).hidden=topics;document.body.classList.toggle('global-graph-active',global)}
+    function applyPageRoute(){const trash=location.hash==='#trash';document.querySelector('#trash-view').hidden=!trash;headerToolbar.hidden=trash;document.querySelector('header .tabs').hidden=trash;document.querySelector('#page-title').textContent=trash?'回收站':'知识阅览';if(trash){placeGraphExplorerBar(false);document.body.classList.remove('global-graph-active');const notice=sessionStorage.getItem('my-ai-memory:trash-notice:v1');if(notice){document.querySelector('#trash-status').textContent=notice;sessionStorage.removeItem('my-ai-memory:trash-notice:v1')}document.querySelector('#library-view').hidden=true;document.querySelector('#topics-view').hidden=true;document.querySelector('#graph-view').hidden=true;refreshTrash()}else setTabView(primaryView)}
     function navigateToTrash(){const clear=document.querySelector('#trash-empty');clear.textContent='清空回收站';delete clear.dataset.armed;if(location.hash==='#trash')refreshTrash();else location.hash='trash'}
     function leaveTrashPage(){if(location.hash==='#trash'){history.replaceState(null,'',location.pathname+location.search);applyPageRoute()}else setTabView(primaryView)}
     function restoreViewState(state){
       if(!state)return;const category=document.querySelector('#category-filter'),subcategory=document.querySelector('#subcategory-filter'),source=document.querySelector('#source-filter'),read=document.querySelector('#read-filter');
       document.querySelector('#search').value=state.search||'';const searchScope=document.querySelector('#search-scope');if([...searchScope.options].some(option=>option.value===state.searchScope))searchScope.value=state.searchScope;else if(state.searchScopes){const selected=Object.entries(state.searchScopes).filter(([,enabled])=>enabled).map(([key])=>key);searchScope.value=selected.length===1?selected[0]:'all'}category.value=[...category.options].some(option=>option.value===state.category)?state.category:'';updateSubcategoryFilter(subcategory,null,category.value);subcategory.value=[...subcategory.options].some(option=>option.value===state.subcategory)?state.subcategory:'';source.value=[...source.options].some(option=>option.value===state.source)?state.source:'';read.value=state.read||'';
       graphCategoryFilter.value=[...graphCategoryFilter.options].some(option=>option.value===state.graphCategory)?state.graphCategory:'';updateSubcategoryFilter(graphSubcategoryFilter,graphSubcategoryFilter.previousElementSibling,graphCategoryFilter.value);graphSubcategoryFilter.value=[...graphSubcategoryFilter.options].some(option=>option.value===state.graphSubcategory)?state.graphSubcategory:'';
-      selectedCard=byPath.get(state.selectedCardPath)||null;renderLibrary();renderGraphOverview();setTabView(state.view==='graph'?'graph':'library');
+      selectedCard=byPath.get(state.selectedCardPath)||null;selectedTopicSummary=topicSummaries.find(summary=>summary.path===state.selectedTopicPath)||topicSummaries[0]||null;renderLibrary();renderGraphOverview();setTabView(state.view);renderTopicSummaries();
       if(state.view==='graph'&&state.graphMode==='local'&&byPath.has(state.graphCardPath)){graphCardPath=state.graphCardPath;graphCardSelect.value=graphCardPath;setGraphMode('local')}else if(state.view==='graph'){graphCardPath='';graphCardSelect.value='';setGraphMode(state.graphMode==='overview'?'overview':'global')}
       document.querySelector('.library-list').scrollTop=state.libraryScroll||0;document.querySelector('#graph-view').scrollTop=state.graphScroll||0;
     }
@@ -244,9 +259,31 @@
       if(typeof value!=='string')return null;
       try{const url=new URL(value);if(!['http:','https:'].includes(url.protocol))return null;const a=document.createElement('a');a.href=url.href;a.textContent=label||value;a.target='_blank';a.rel='noopener noreferrer';return a}catch{return null}
     }
-    function appendInline(parent,text){
-      const pattern=/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g;let last=0,match;
-      while((match=pattern.exec(text))){parent.append(document.createTextNode(text.slice(last,match.index)));const link=safeLink(match[2],match[1]);if(link)parent.append(link);else parent.append(document.createTextNode(match[0]));last=pattern.lastIndex}
+    function localCardPath(basePath,target){
+      if(!basePath||target.startsWith('/')||/^[a-z][a-z0-9+.-]*:/i.test(target))return null;
+      let parts=basePath.split('/').slice(0,-1);
+      for(const part of target.split('/')){if(!part||part==='.')continue;if(part==='..'){if(!parts.length)return null;parts.pop()}else parts.push(part)}
+      const path=parts.join('/');
+      return byPath.has(path)?path:null;
+    }
+    function openTopicCard(path){
+      const card=byPath.get(path);if(!card)return;
+      pushCurrentView();selectedCard=card;
+      document.querySelector('#search').value='';document.querySelector('#category-filter').value='';
+      document.querySelector('#subcategory-filter').value='';document.querySelector('#source-filter').value='';
+      document.querySelector('#read-filter').value='';updateSubcategoryFilter(document.querySelector('#subcategory-filter'),null,'');
+      setTabView('library');renderLibrary();renderDetail(card);
+    }
+    function appendInline(parent,text,basePath=''){
+      const pattern=/\[([^\]]+)\]\(([^)]+)\)|\*\*([^*]+)\*\*/g;let last=0,match;
+      while((match=pattern.exec(text))){
+        parent.append(document.createTextNode(text.slice(last,match.index)));
+        if(match[3]){const strong=document.createElement('strong');strong.textContent=match[3];parent.append(strong)}
+        else{const link=safeLink(match[2],match[1]);const path=link?null:localCardPath(basePath,match[2]);
+          if(link)parent.append(link);else if(path){const button=document.createElement('button');button.type='button';button.className='markdown-card-link';button.textContent=match[1];button.addEventListener('click',()=>openTopicCard(path));parent.append(button)}
+          else parent.append(document.createTextNode(match[0]))}
+        last=pattern.lastIndex;
+      }
       parent.append(document.createTextNode(text.slice(last)));
     }
     // shortcut: only basic pipe-table syntax is supported, replace this parser if full GFM table parsing is required.
@@ -261,11 +298,11 @@
       return cells;
     }
     function tableAlignments(line){return splitTableRow(line).map(cell=>/^:?-{3,}:?$/.test(cell)?(cell.startsWith(':')&&cell.endsWith(':')?'center':cell.endsWith(':')?'right':'left'):'')}
-    function renderMarkdown(target,source){
+    function renderMarkdown(target,source,basePath=''){
       const lines=(source||'').split(/\r?\n/);let paragraph=[],list=null,listType='',code=false,codeLines=[];
-      const flushParagraph=()=>{if(!paragraph.length)return;const p=document.createElement('p');appendInline(p,paragraph.join(' '));target.append(p);paragraph=[]};
+      const flushParagraph=()=>{if(!paragraph.length)return;const p=document.createElement('p');appendInline(p,paragraph.join(' '),basePath);target.append(p);paragraph=[]};
       const flushList=()=>{if(!list)return;target.append(list);list=null;listType=''};
-      const flushCode=()=>{const pre=document.createElement('pre');pre.textContent=codeLines.join('\n');target.append(pre);codeLines=[]};
+      const flushCode=()=>{const pre=document.createElement('pre');pre.tabIndex=0;pre.setAttribute('role','region');pre.setAttribute('aria-label','可横向滚动的代码块');pre.textContent=codeLines.join('\n');target.append(pre);codeLines=[]};
       for(let i=0;i<lines.length;i++){
         const line=lines[i];
         if(/^\s*```/.test(line)){flushParagraph();flushList();if(code){flushCode();code=false}else code=true;continue}
@@ -273,7 +310,7 @@
         if(line.includes('|')&&i+1<lines.length&&splitTableRow(lines[i+1]).length>0&&splitTableRow(lines[i+1]).every(cell=>/^:?-{3,}:?$/.test(cell))){
           flushParagraph();flushList();const headers=splitTableRow(line),alignments=tableAlignments(lines[i+1]),wrapper=document.createElement('div'),table=document.createElement('table'),thead=document.createElement('thead'),headRow=document.createElement('tr'),tbody=document.createElement('tbody');
           wrapper.className='table-scroll';wrapper.tabIndex=0;wrapper.setAttribute('role','region');wrapper.setAttribute('aria-label','可横向滚动的表格');table.className='markdown-table';
-          const appendRow=(row,cells,tag)=>{for(let column=0;column<headers.length;column++){const cell=document.createElement(tag);appendInline(cell,cells[column]||'');if(alignments[column])cell.style.textAlign=alignments[column];if(tag==='th')cell.scope='col';row.append(cell)}};
+          const appendRow=(row,cells,tag)=>{for(let column=0;column<headers.length;column++){const cell=document.createElement(tag);appendInline(cell,cells[column]||'',basePath);if(alignments[column])cell.style.textAlign=alignments[column];if(tag==='th')cell.scope='col';row.append(cell)}};
           appendRow(headRow,headers,'th');thead.append(headRow);table.append(thead,tbody);
           let rowIndex=i+2;
           while(rowIndex<lines.length&&lines[rowIndex].includes('|')&&lines[rowIndex].trim()){
@@ -282,10 +319,11 @@
           wrapper.append(table);target.append(wrapper);i=rowIndex-1;continue;
         }
         const bullet=line.match(/^\s*[-*+]\s+(.+)/),number=line.match(/^\s*\d+[.)]\s+(.+)/);
-        if(bullet||number){flushParagraph();const kind=bullet?'ul':'ol';if(!list||listType!==kind){flushList();list=document.createElement(kind);listType=kind}const li=document.createElement('li');appendInline(li,(bullet||number)[1]);list.append(li);continue}
+        if(bullet||number){flushParagraph();const kind=bullet?'ul':'ol';if(!list||listType!==kind){flushList();list=document.createElement(kind);listType=kind}const li=document.createElement('li');appendInline(li,(bullet||number)[1],basePath);list.append(li);continue}
         flushList();
+        const heading=line.match(/^\s*#{1,2}\s+(.+)/);if(heading){const h=document.createElement('h3');h.textContent=heading[1];target.append(h);continue}
         const subheading=line.match(/^\s*#{3,6}\s+(.+)/);if(subheading){flushParagraph();const h=document.createElement('h4');h.textContent=subheading[1];target.append(h);continue}
-        if(/^\s*>/.test(line)){flushParagraph();const q=document.createElement('blockquote');appendInline(q,line.replace(/^\s*>\s?/,''));target.append(q);continue}
+        if(/^\s*>/.test(line)){flushParagraph();const q=document.createElement('blockquote');appendInline(q,line.replace(/^\s*>\s?/,''),basePath);target.append(q);continue}
         if(!line.trim()){flushParagraph();continue}
         paragraph.push(line.trim());
       }
@@ -373,6 +411,52 @@
         button.addEventListener('click',()=>{if(selectedCard?.path!==card.path)pushCurrentView();selectedCard=card;renderLibrary();renderDetail(card);if(matchMedia('(max-width:760px)').matches)document.querySelector('#card-detail').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth',block:'start'})});grid.append(button);
       }
       if(selectedCard&&cards.some(card=>card.path===selectedCard.path))renderDetail(selectedCard);else if(cards[0]){selectedCard=cards[0];renderDetail(selectedCard)}else renderDetail(null);
+    }
+    function renderTopicSummaries(){
+      const query=document.querySelector('#search').value.trim(),terms=searchTerms(query),scopes=readSearchScopes();
+      const summaries=topicSummaries.filter(summary=>matchesSearch(summary,terms,scopes));
+      const grid=document.querySelector('#topic-summary-grid');grid.replaceChildren();
+      if(primaryView==='topics'){
+        document.querySelector('#result-count').textContent=query?'找到 '+summaries.length+' / '+topicSummaries.length+' 篇':'全部 '+topicSummaries.length+' 篇';
+        document.querySelector('#stats').textContent=topicSummaries.length+' 篇主题综述';
+      }
+      if(!summaries.length){const empty=document.createElement('div');empty.className='empty';const message=document.createElement('p');message.textContent=query?'没有符合关键词的主题综述。':'暂无可阅览的主题综述。';empty.append(message);grid.append(empty)}
+      for(const summary of summaries){
+        const meta=metaOf(summary),button=document.createElement('button');button.type='button';
+        button.className='knowledge-card topic-summary-card'+(selectedTopicSummary?.path===summary.path?' selected':'');
+        const top=document.createElement('div');top.className='card-top';const title=document.createElement('h3');title.className='card-title';appendHighlightedText(title,titleOf(summary),scopes.title?terms:[]);top.append(title);button.append(top);
+        const badges=document.createElement('div');badges.className='badges';badges.append(makeBadge('主题综述','category'));if(meta.checked)badges.append(makeBadge('核对至 '+meta.checked,'date'));button.append(badges);
+        const description=document.createElement('p');description.className='card-summary';if(summary.partial)description.textContent=summary.displaySummary;else appendHighlightedText(description,meta.summary||'跨卡片综合分析',scopes.summary?terms:[]);button.append(description);
+        button.addEventListener('click',()=>{if(selectedTopicSummary?.path!==summary.path)pushCurrentView();selectedTopicSummary=summary;renderTopicSummaries();if(matchMedia('(max-width:760px)').matches)document.querySelector('#topic-summary-detail').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth',block:'start'})});
+        grid.append(button);
+      }
+      if(selectedTopicSummary&&summaries.some(summary=>summary.path===selectedTopicSummary.path))renderTopicSummary(selectedTopicSummary);
+      else if(summaries[0]){selectedTopicSummary=summaries[0];renderTopicSummary(selectedTopicSummary)}
+      else renderTopicSummary(null);
+    }
+    function renderTopicSummary(summary){
+      const panel=document.querySelector('#topic-summary-detail');panel.replaceChildren();
+      if(!summary){const empty=document.createElement('p');empty.className='empty';empty.textContent='选择一篇主题综述查看内容。';panel.append(empty);return}
+      const meta=metaOf(summary),header=document.createElement('div');header.className='detail-header';
+      const title=document.createElement('h2');title.textContent=titleOf(summary);header.append(title);panel.append(header);
+      const badges=document.createElement('div');badges.className='badges';badges.append(makeBadge('主题综述','category'));
+      if(meta.checked)badges.append(makeBadge('核对至 '+meta.checked,'date'));panel.append(badges);
+      const related=summary.remainingCards||[];
+      if(summary.partial){
+        const description=document.createElement('p');description.className='detail-summary';description.textContent=summary.displaySummary;panel.append(description);
+        const heading=document.createElement('h3');heading.textContent='剩余卡片摘要';panel.append(heading);
+        const list=document.createElement('div');list.className='topic-summary-live-list';
+        for(const card of related){const article=document.createElement('section');article.className='topic-summary-live-card';const open=document.createElement('button');open.type='button';open.className='topic-summary-live-title';open.textContent=titleOf(card);open.addEventListener('click',()=>openTopicCard(card.path));const excerpt=document.createElement('p');excerpt.textContent=metaOf(card).summary||'这张卡片暂无摘要。';article.append(open,excerpt);list.append(article)}
+        panel.append(list);return;
+      }
+      if(meta.summary){const description=document.createElement('p');description.className='detail-summary';description.textContent=meta.summary;panel.append(description)}
+      if(related.length){const heading=document.createElement('h3');heading.textContent='关联知识卡片';panel.append(heading);const links=document.createElement('div');links.className='source-links topic-card-links';
+        for(const card of related){const button=document.createElement('button');button.type='button';button.className='markdown-card-link';button.textContent=titleOf(card);button.addEventListener('click',()=>openTopicCard(card.path));links.append(button)}panel.append(links)}
+      const body=document.createElement('div');body.className='topic-summary-body';
+      const markdown=summary.text.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/,'').replace(/^#\s+.+(?:\r?\n|$)/m,'').trim();
+      const references=new Map([...markdown.matchAll(/^\[([^\]]+)\]:\s*(\S+)\s*$/gm)].map(match=>[match[1].toLowerCase(),match[2]]));
+      const rendered=markdown.replace(/^\[[^\]]+\]:\s*\S+\s*$/gm,'').replace(/\[([^\]]+)\]\[([^\]]+)\]/g,(match,label,reference)=>{const link=references.get(reference.toLowerCase());return link?'['+label+']('+link+')':match});
+      renderMarkdown(body,rendered,summary.path);panel.append(body);
     }
     function addLinkGroup(target,label,values,seen=new Set()){
       if(!Array.isArray(values)||!values.length)return;const list=document.createElement('div');list.className='source-links';
@@ -580,24 +664,26 @@
     }
     function drawGraph(){if(graphMode==='local')drawLocalGraph();else if(graphMode==='global')drawGlobalGraph();else renderGraphOverview()}
     const searchInput=document.querySelector('#search'),searchHitPosition=document.querySelector('#search-hit-position');
-    searchInput.addEventListener('input',()=>{renderLibrary();renderGraphOverview()});
+    searchInput.addEventListener('input',()=>{renderLibrary();renderTopicSummaries();renderGraphOverview()});
     searchInput.addEventListener('keydown',event=>{
       if(event.key!=='Enter'||event.repeat||event.isComposing||event.keyCode===229||!searchInput.value.trim())return;
-      const resultRoot=document.querySelector('#library-view').hidden?document.querySelector('#graph-overview'):document.querySelector('#card-grid');if(resultRoot.hidden)return;
+      const resultRoot=primaryView==='topics'?document.querySelector('#topic-summary-grid'):document.querySelector('#library-view').hidden?document.querySelector('#graph-overview'):document.querySelector('#card-grid');if(resultRoot.hidden)return;
       const results=[...resultRoot.querySelectorAll('mark.search-highlight')];if(!results.length)return;event.preventDefault();
       const nextIndex=(results.findIndex(mark=>mark.classList.contains('search-current'))+1)%results.length,next=results[nextIndex];
       results.forEach(mark=>mark.classList.remove('search-current'));next.classList.add('search-current');
       searchHitPosition.textContent=`命中 ${nextIndex+1} / ${results.length}`;searchHitPosition.setAttribute('aria-label',`当前搜索命中第 ${nextIndex+1} 个，共 ${results.length} 个`);searchHitPosition.hidden=false;
       next.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth',block:'center'});
     });
-    document.querySelector('#search-scope').addEventListener('change',()=>{renderLibrary();renderGraphOverview()});document.querySelector('#category-filter').addEventListener('change',()=>{updateSubcategoryFilter(document.querySelector('#subcategory-filter'),null,document.querySelector('#category-filter').value);renderLibrary()});document.querySelector('#subcategory-filter').addEventListener('change',renderLibrary);document.querySelector('#source-filter').addEventListener('change',renderLibrary);document.querySelector('#read-filter').addEventListener('change',()=>{renderLibrary();renderGraphOverview()});
+    document.querySelector('#search-scope').addEventListener('change',()=>{renderLibrary();renderTopicSummaries();renderGraphOverview()});document.querySelector('#category-filter').addEventListener('change',()=>{updateSubcategoryFilter(document.querySelector('#subcategory-filter'),null,document.querySelector('#category-filter').value);renderLibrary()});document.querySelector('#subcategory-filter').addEventListener('change',renderLibrary);document.querySelector('#source-filter').addEventListener('change',renderLibrary);document.querySelector('#read-filter').addEventListener('change',()=>{renderLibrary();renderGraphOverview()});
     graphCategoryFilter.addEventListener('change',()=>{updateSubcategoryFilter(graphSubcategoryFilter,graphSubcategoryFilter.previousElementSibling,graphCategoryFilter.value);renderGraphOverview();if(graphMode==='global')drawGlobalGraph()});graphSubcategoryFilter.addEventListener('change',()=>{renderGraphOverview();if(graphMode==='global')drawGlobalGraph()});
     graphCardSelect.addEventListener('change',()=>{if(graphCardSelect.value)selectGraphCard(graphCardSelect.value)});
     document.querySelector('#graph-global-tab').addEventListener('click',()=>{if(graphMode!=='global')pushCurrentView();setGraphMode('global')});
     document.querySelector('#graph-overview-tab').addEventListener('click',()=>setGraphMode('overview'));
     document.querySelector('#graph-local-tab').addEventListener('click',()=>{if(graphMode!=='local')pushCurrentView();setGraphMode('local')});
-    document.querySelector('#library-tab').addEventListener('click',()=>{if(!document.querySelector('#graph-view').hidden)pushCurrentView();setTabView('library')});
-    document.querySelector('#graph-tab').addEventListener('click',()=>{if(!document.querySelector('#library-view').hidden)pushCurrentView();setTabView('graph');setGraphMode(graphMode)});
+    document.querySelector('#topics-tab').hidden=!topicSummaries.length;
+    document.querySelector('#library-tab').addEventListener('click',()=>{if(primaryView!=='library')pushCurrentView();setTabView('library')});
+    document.querySelector('#topics-tab').addEventListener('click',()=>{if(primaryView!=='topics')pushCurrentView();setTabView('topics');renderTopicSummaries()});
+    document.querySelector('#graph-tab').addEventListener('click',()=>{if(primaryView!=='graph')pushCurrentView();setTabView('graph');setGraphMode(graphMode)});
     document.querySelector('#graph-back').addEventListener('click',goBack);
     function zoomGraphAtCenter(factor){const global=graphMode==='global',element=global?globalSvg:svg,rect=element.getBoundingClientRect(),point=svgPoint(element,rect.left+rect.width/2,rect.top+rect.height/2);if(global){const next=Math.max(.45,Math.min(3.5,globalScale*factor));globalDx=point.x-(point.x-globalDx)*next/globalScale;globalDy=point.y-(point.y-globalDy)*next/globalScale;globalScale=next;setGlobalTransform()}else{const next=Math.max(.45,Math.min(3,scale*factor));dx=point.x-(point.x-dx)*next/scale;dy=point.y-(point.y-dy)*next/scale;scale=next;scene.setAttribute('transform',`translate(${dx},${dy}) scale(${scale})`)}}
     document.querySelector('#graph-zoom-in').addEventListener('click',()=>zoomGraphAtCenter(1.25));document.querySelector('#graph-zoom-out').addEventListener('click',()=>zoomGraphAtCenter(.8));
@@ -616,7 +702,7 @@
     document.querySelector('#card-detail').addEventListener('scroll',scheduleReadingProgress,{passive:true});
     document.querySelector('#card-detail').addEventListener('toggle',scheduleReadingProgress,true);
     window.addEventListener('scroll',scheduleReadingProgress,{passive:true});window.addEventListener('resize',scheduleReadingProgress);
-    fillFilters();fillGraphControls();renderLibrary();renderGraphOverview();
+    fillFilters();fillGraphControls();renderLibrary();renderTopicSummaries();renderGraphOverview();
     loadReadingStates();setInterval(loadReadingStates,15000);window.addEventListener('focus',loadReadingStates);pollLifecycle();setInterval(pollLifecycle,15000);
 
     try{const saved=sessionStorage.getItem(routeRestoreKey);if(saved){sessionStorage.removeItem(routeRestoreKey);const route=JSON.parse(saved);viewHistory=Array.isArray(route.history)?route.history:[];restoreViewState(route.state)}}catch{}

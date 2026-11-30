@@ -7,7 +7,7 @@ import shutil
 from pathlib import Path
 from uuid import uuid4
 
-from . import graph
+from . import graph, state_manager
 from .common import contains_reference, digest, document, inside, json_read, json_write, mutation, now
 
 TEXT_LIMIT = 2_000_000
@@ -29,6 +29,13 @@ def _card_path(root, value):
     if not isinstance(value, str) or not re.fullmatch(
             r'(?:robotics|llm|papers|tools)/[a-z0-9]+(?:-[a-z0-9]+)*\.md', value):
         raise SnapshotUnavailable('Invalid canonical card path')
+    return inside(root, value)
+
+
+def _topic_summary_path(root, value):
+    if not isinstance(value, str) or not re.fullmatch(
+            r'reports/[a-z0-9]+(?:-[a-z0-9]+)*\.md', value):
+        raise SnapshotUnavailable('Invalid topic summary path')
     return inside(root, value)
 
 
@@ -78,6 +85,47 @@ def source_files(root, card):
     return result
 
 
+def topic_summaries(root, cards):
+    root = Path(root).resolve()
+    folder = root / 'reports'
+    if not folder.is_dir():
+        return []
+    card_paths = {card['path'] for card in cards}
+    blocked_paths = {row['value']['path'] for row in state_manager.blocked_cards(root).values()}
+    known_card_paths = card_paths | blocked_paths
+    result = []
+    for path in sorted(folder.glob('*.md')):
+        if path.is_symlink() or not path.is_file():
+            continue
+        text = path.read_text(encoding='utf-8-sig')
+        match = re.match(r'\A---\r?\n(.*?)\r?\n---(?:\r?\n|$)', text, re.S)
+        if not match:
+            continue
+        import yaml
+        metadata = yaml.safe_load(match[1])
+        if not isinstance(metadata, dict):
+            continue
+        if metadata.get('record_kind') != 'topic_summary' or metadata.get('reader_include') is not True:
+            continue
+        relative_path = path.relative_to(root).as_posix()
+        _topic_summary_path(root, relative_path)
+        related_cards = metadata.get('related_cards')
+        if (not isinstance(related_cards, list) or not related_cards or
+                any(not isinstance(card_path, str) or card_path not in known_card_paths
+                    for card_path in related_cards)):
+            continue
+        if path.stat().st_size > TEXT_LIMIT:
+            raise ValueError('Topic summary exceeds the 2,000,000-byte text limit: ' + relative_path)
+        result.append({
+            'id': path.stem,
+            'path': relative_path,
+            'sha256': file_sha256(path),
+            'metadata': metadata,
+            'text': text,
+        })
+    return result
+
+
 def prepare(root):
     """Build a local browsing snapshot without fetching, indexing, or publishing to Git."""
     root = Path(root).resolve()
@@ -90,8 +138,9 @@ def prepare(root):
             documents = graph.cards(root)
             if len(documents) > 1000:
                 raise ValueError('Reader snapshots support at most 1000 reviewed cards')
+            summaries = topic_summaries(root, documents)
             data = graph.graph_data(documents)
-            data.update(read_only=True, snapshot_id=snapshot_id)
+            data.update(read_only=True, snapshot_id=snapshot_id, topic_summaries=summaries)
             files, sources, original_sources, original_manifests = {}, {}, {}, {}
             for card in documents:
                 original = _card_path(root, card['path'])
@@ -128,12 +177,22 @@ def prepare(root):
                                               'file': local, 'sha256': checksum,
                                               'size': destination.stat().st_size}
                     card['sources'].append({'id': source_id, 'name': sources[source_id]['name']})
+            for summary in summaries:
+                target = folder / 'topic-summaries' / summary['path']
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(_topic_summary_path(root, summary['path']), target)
+                if file_sha256(target) != summary['sha256']:
+                    raise ValueError('Topic summary changed during snapshot preparation: ' + summary['path'])
+                summary['file'] = target.relative_to(folder).as_posix()
+                files[summary['file']] = summary['sha256']
             json_write(folder / 'graph.json', data)
             files['graph.json'] = file_sha256(folder / 'graph.json')
             manifest = {'schema_version': 1, 'snapshot_id': snapshot_id, 'created_at': now(),
                         'phase': 'local_reader_snapshot', 'files': files, 'sources': sources,
                         'documents': [{'id': c['id'], 'path': c['path'], 'sha256': c['sha256']}
                                       for c in documents],
+                        'topic_summaries': [{'id': summary['id'], 'path': summary['path'],
+                                             'sha256': summary['sha256']} for summary in summaries],
                         'source_scope': 'archived_text_and_attachments; repository_mirrors_remain_local'}
             json_write(folder / 'manifest.json', manifest)
             # Syncthing and other processes need not obey .memory.lock. Recheck originals.
@@ -146,6 +205,9 @@ def prepare(root):
             for manifest_path, checksum in original_manifests.items():
                 if file_sha256(_source_path(root, manifest_path)) != checksum:
                     raise ValueError('Archive manifest changed before activation: ' + manifest_path)
+            for summary in summaries:
+                if file_sha256(_topic_summary_path(root, summary['path'])) != summary['sha256']:
+                    raise ValueError('Topic summary changed before activation: ' + summary['path'])
             json_write(base / 'active.json', {'snapshot_id': snapshot_id,
                                             'manifest_sha256': file_sha256(folder / 'manifest.json')})
             activated = True
@@ -178,6 +240,14 @@ class Snapshot:
             self.documents = {c['path']: c['sha256'] for c in self.manifest['documents']}
             if {c['path']: c['sha256'] for c in self.data['cards']} != self.documents:
                 raise SnapshotUnavailable('Reader card inventory mismatch')
+            summaries = self.data.get('topic_summaries', [])
+            inventory = {summary['path']: summary['sha256'] for summary in summaries}
+            if inventory != {summary['path']: summary['sha256']
+                             for summary in self.manifest.get('topic_summaries', [])}:
+                raise SnapshotUnavailable('Reader topic summary inventory mismatch')
+            for summary in summaries:
+                if file_sha256(self.file(summary['file'])) != summary['sha256']:
+                    raise SnapshotUnavailable('Reader topic summary checksum mismatch: ' + summary['path'])
             self.check_current()
         except SnapshotUnavailable:
             raise

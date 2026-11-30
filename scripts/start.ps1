@@ -19,6 +19,7 @@ if ($Log) {
 $composeFile = Join-Path $projectRoot 'deploy/lightrag/compose.yaml'
 $configFile = Join-Path $projectRoot 'deploy/lightrag/.env'
 $python = Join-Path $projectRoot '.venv/Scripts/python.exe'
+. (Join-Path $PSScriptRoot 'reader_service_control.ps1')
 
 function Run-Docker {
     param([string[]]$Arguments)
@@ -50,28 +51,9 @@ try {
         if ($LASTEXITCODE -ne 0) {
             throw 'No verified reader snapshot is available. Prepare one with scripts/memory.py reader prepare, or run start.cmd update to update the library.'
         }
-        . (Join-Path $PSScriptRoot 'reader_service_control.ps1')
         Stop-KnownReaderService -Port 8763 -PythonPath $python
         $readerUrl = 'http://127.0.0.1:8763'
-        $readerReady = $false
-        try {
-            $readerStatus = Invoke-RestMethod -Uri "$readerUrl/api/health" -TimeoutSec 2
-            $readerReady = $readerStatus.status -eq 'ready' -and $readerStatus.role -eq 'reader'
-        } catch { }
-        if (-not $readerReady) {
-            $launchReader = "import subprocess,sys; out=open('storage/reader-server.stdout.log','ab'); err=open('storage/reader-server.stderr.log','ab'); subprocess.Popen([sys.executable,'scripts/reader_server.py'],stdin=subprocess.DEVNULL,stdout=out,stderr=err,creationflags=subprocess.CREATE_NO_WINDOW,close_fds=True)"
-            & $python -c $launchReader
-            if ($LASTEXITCODE -ne 0) { throw 'Could not start the knowledge reader process.' }
-            for ($attempt = 0; $attempt -lt 20; $attempt++) {
-                Start-Sleep -Milliseconds 500
-                try {
-                    $readerStatus = Invoke-RestMethod -Uri "$readerUrl/api/health" -TimeoutSec 2
-                    if ($readerStatus.status -eq 'ready' -and $readerStatus.role -eq 'reader') { $readerReady = $true; break }
-                } catch { }
-            }
-        }
-        if (-not $readerReady) { throw 'Knowledge reader did not become ready. Check storage/reader-server.stderr.log.' }
-        Write-Host "Knowledge reader is ready: $readerUrl"
+        Ensure-KnownReaderService -Port 8763 -PythonPath $python
         if ($Open) { Start-Process $readerUrl }
         exit 0
     }
@@ -151,6 +133,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'LightRAG index is not ready for the current cards. See memory.py status.' }
     & $python (Join-Path $projectRoot 'scripts/memory.py') reader prepare
     if ($LASTEXITCODE -ne 0) { throw 'Could not prepare the new reader snapshot; the previous snapshot remains active.' }
+    Ensure-KnownReaderService -Port 8763 -PythonPath $python
     $viewerScript = Join-Path $projectRoot 'scripts/viewer_server.py'
     if (-not (Test-Path -LiteralPath $viewerScript -PathType Leaf)) {
         throw 'Knowledge viewer source is missing: scripts/viewer_server.py.'
@@ -162,7 +145,6 @@ try {
     if ($signatureLength -eq 16 -and [Text.Encoding]::ASCII.GetString($signature) -eq '%TSD-Header-###%') {
         throw 'scripts/viewer_server.py contains a TSD wrapper instead of readable Python source. This file is tracked by Git; restore its plaintext source from a trusted project revision. Python setup, LightRAG, and graph export are already ready; rerunning setup will not repair this file.'
     }
-    . (Join-Path $PSScriptRoot 'reader_service_control.ps1')
     Stop-KnownReaderService -Port 8762 -PythonPath $python
     $producerUrl = 'http://127.0.0.1:8762'
     $producerReady = $false
