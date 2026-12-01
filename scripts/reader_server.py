@@ -6,13 +6,14 @@ import json
 import mimetypes
 import re
 import uuid
+from threading import Lock
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from aimemory.reader import Snapshot, SnapshotUnavailable, status
-from aimemory import reading_state, state_manager, state_store
+from aimemory import notes, reading_state, state_manager, state_store
 
 
 def visible_data(root, snapshot):
@@ -38,7 +39,7 @@ def visible_data(root, snapshot):
     return {**snapshot.data, 'cards': cards, 'topic_summaries': topic_summaries,
             'nodes': nodes, 'edges': edges,
             'lifecycle_event_ids': lifecycle_event_ids,
-            'read_only': True, 'snapshot_id': snapshot.id}
+            'read_only': True, 'notes_available': True, 'snapshot_id': snapshot.id}
 
 
 def reader_trash(root, snapshot):
@@ -87,6 +88,7 @@ def tailscale_access(root):
 def make_server(root, port=8763):
     root = Path(root).resolve()
     serve_access = tailscale_access(root)
+    note_generation = Lock()
 
     class ReaderHandler(BaseHTTPRequestHandler):
         server_version = 'MyAIMemoryReader/1.0'
@@ -131,7 +133,8 @@ def make_server(root, port=8763):
                 self.send(200, status(root))
                 return
             if self.command == 'POST' and parsed.path not in (
-                    '/api/v1/search', '/api/v1/reading-state', '/api/v1/delete-request'):
+                    '/api/v1/search', '/api/v1/reading-state', '/api/v1/delete-request',
+                    '/api/v1/notes', '/api/v1/notes/generate', '/api/v1/notes/queue', '/api/v1/notes/delete'):
                 self.send(405, {'error': 'Reader exposes no management or shutdown operations'})
                 return
             path = unquote(parsed.path)
@@ -144,6 +147,35 @@ def make_server(root, port=8763):
             if path == '/api/v1/reading-state':
                 active_cards = visible_data(root, snapshot)['cards']
                 reading_state.http_request(self, root, {c['id'] for c in active_cards}, self.send)
+                return
+            if path == '/api/v1/notes' and self.command == 'GET':
+                self.send(200, {'notes': notes.list_notes(root, snapshot)})
+                return
+            if path in ('/api/v1/notes', '/api/v1/notes/generate', '/api/v1/notes/queue',
+                        '/api/v1/notes/delete') and self.command == 'POST':
+                if self.headers.get_content_type() != 'application/json':
+                    raise notes.NoteError('笔记请求必须使用 JSON。', 415)
+                length = int(self.headers.get('Content-Length', '0'))
+                limit = notes.MAX_MARKDOWN * 6 + 8192 if path == '/api/v1/notes' else 16_384
+                if not 0 < length <= limit:
+                    raise notes.NoteError('笔记请求为空或太大。', 413)
+                payload = json.loads(self.rfile.read(length))
+                if path.endswith('/generate'):
+                    if not isinstance(payload, dict) or set(payload) != {'card_ids', 'focus'}:
+                        raise notes.NoteError('请提供来源卡片和关注点。')
+                    if not note_generation.acquire(blocking=False):
+                        raise notes.NoteError('已有笔记正在生成，请稍后再试。', 409)
+                    try:
+                        result = notes.generate(root, snapshot, payload['card_ids'], payload['focus'])
+                    finally:
+                        note_generation.release()
+                elif path.endswith('/queue'):
+                    result = notes.enqueue(root, snapshot, payload)
+                elif path.endswith('/delete'):
+                    result = notes.delete(root, payload)
+                else:
+                    result = notes.save(root, snapshot, payload)
+                self.send(200, result)
                 return
             if self.command == 'GET' and path == '/api/v1/trash':
                 self.send(200, {'entries': reader_trash(root, snapshot)})
@@ -273,6 +305,8 @@ def make_server(root, port=8763):
                 self.send(503, {'error': 'LightRAG unavailable; browsing does not require it'})
             except KeyError:
                 self.send(404, {'error': 'Not found'})
+            except notes.NoteError as error:
+                self.send(error.status, {'error': str(error)})
             except (ValueError, TypeError):
                 self.send(400, {'error': 'Invalid request'})
             except OSError:
@@ -286,6 +320,7 @@ def make_server(root, port=8763):
 
 def main(root=None, port=8763):
     project_root = Path(root or Path(__file__).resolve().parents[1]).resolve()
+    notes.migrate(project_root)
     server = make_server(project_root, port)
     print(f'Knowledge reader listening on http://127.0.0.1:{server.server_port}', flush=True)
     try:

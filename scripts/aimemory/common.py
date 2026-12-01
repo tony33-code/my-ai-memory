@@ -28,7 +28,7 @@ def digest(value):
 def write(path: Path, value):
     path.parent.mkdir(parents=True, exist_ok=True)
     data = value if isinstance(value, bytes) else value.encode("utf-8")
-    fd, temporary = tempfile.mkstemp(dir=path.parent, prefix=".writing-")
+    fd, temporary = tempfile.mkstemp(dir=path.parent, prefix=".writing-", suffix=".tmp")
     try:
         with os.fdopen(fd, "wb") as stream:
             stream.write(data)

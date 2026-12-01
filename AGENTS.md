@@ -11,9 +11,11 @@
 - 用户未明确要求时，不提交、推送或通过外部 API 写入资料。
 - `memory.py reader start` 与 `reader_mcp_server.py` 只读已显式准备的本机阅读快照，不提供网页，也不自动处理 Inbox、下载来源、恢复归档或重建索引。唯一阅览网页由 `start.cmd` 启动，包含经授权的删除管理；`start.cmd stop` 用于停止服务。`reader prepare` 是显式写入本机副本的操作。例外仅为用户明确要求的已读/未读个人状态：网页与 Agent 共用服务端事件，以 card_id 关联，不修改卡片或索引，检索和打开资料不得自动标记；双机只合并追加事件，不同步锁文件，配置见 docs/reading-state-sync.md。Tailscale 远程网页访问只允许通过 Serve 到 loopback 的 HTTPS 代理，并校验本机 `storage/runtime/reader-access.json` 中的精确主机名和用户身份；不监听 `0.0.0.0`，不启用 Funnel。共享生产权和完整 release 发布仍待实现，不能据此放宽现行单机生产约定；使用范围见 docs/reader-startup.md。
 
+- 阅览网页可按用户选中的一张卡片或多张已读卡片立即生成详细笔记，或加入下次 Inbox 处理。排队请求、待审阅草稿、已保存笔记和删除标记使用 `storage/state/notes/`，随现有统一状态文件夹同步。笔记关联来源卡片，独立于 LightRAG 和 Git。每日 Inbox 生成环节只在指定设备运行。详见 docs/reader-startup.md。
+
 ## 新会话与启动前检查
 
-- 统一状态已使用 `storage/state/events/` 与 `storage/state/receipts/`，按对象/字段独立选择最新 UTC 操作时间；旧 reading-state 目录只读兼容。此元数据目录可作为独立 Syncthing 文件夹，不能扩展归档哈希清单到整个 storage。阅读端仅更新用户明确要求的阅读状态、屏蔽已知删除；生产管理服务通过现有事务队列应用受信任的删除/恢复/清理事件，完成后分别确认。不得凭时间新跳过 ID/SHA、来源、回滚、索引或单生产端约束。入口与边界见 docs/reading-state-sync.md。
+- 统一状态已使用 `storage/state/events/` 与 `storage/state/receipts/`，按对象/字段独立选择最新 UTC 操作时间；旧 reading-state 目录只读兼容。此元数据目录可作为独立 Syncthing 文件夹，不能扩展归档哈希清单到整个 storage。阅读端仅按用户操作更新阅读状态和本机个人笔记，并屏蔽已知删除；生产管理服务通过现有事务队列应用受信任的删除/恢复/清理事件，完成后分别确认。不得凭时间新跳过 ID/SHA、来源、回滚、索引或单生产端约束。入口与边界见 docs/reading-state-sync.md。
 
 - 每次在本仓库开启新的 Codex 任务时，先从 GitHub 检查并拉取仓库更新，再检查存储同步与待恢复的 GitHub 项目归档；在这几项检查前不要开始改文件。
 - 先运行 `git fetch origin` 并检查分支、工作区和 `HEAD...@{u}`。只有工作区干净、分支跟踪远端且远端仅领先时，才运行 `git pull --ff-only`。若有未提交改动、分支分叉或没有上游分支，保留现场并报告，不重置、不暂存、不覆盖，也不擅自推送。
@@ -44,6 +46,7 @@
 - 若工作区干净、当前分支跟踪远端且只落后，可按启动检查执行 `git pull --ff-only`。若工作区有改动、没有上游或发生分叉，不拉取或覆盖；只将远端新增且本地不存在的 Inbox 记录增量复制到 `inbox/`。同一路径内容不同则保留现场并报告，不猜测或覆盖。
 - 新采集记录以 `.md` 文件直接放在 `inbox/` 根层；文件名不得含 `/`，不要按年、月或日期建立子目录。
 - 用户要求处理 Inbox 时，先清点并阅读所有 `inbox/` 下 `status: inbox` 的 Markdown 文件，再逐条分析。
+- 每次处理 Inbox，在阅览快照检查后运行 `.\.venv\Scripts\python.exe scripts/memory.py notes process` 处理本机笔记队列。当天没有新增 Inbox 也执行。草稿在「我的笔记」等待审阅，失败项保留到下轮，结果随 Inbox 分开报告。
 - 只在实际处理期间将状态改为 `analyzing`；完成整理后改为 `processed`。低价值内容经用户要求或认可后改为 `archived`。
 - 逐条打开原始链接；需要核实外部信息时优先查阅项目、论文或文章的一手来源。清楚区分收藏原文、已核实事实和分析判断；无法核实的字段标为“待核实”，不得根据链接标题臆测内容。
 - X 收藏先读取正文并判断内容主体。介绍 GitHub 项目的，应沿推文中的链接或明确项目线索找到并核实对应仓库，以仓库代码和相关文档为实际内容保存目标，使用项目模板整理；保留推文 URL 作为发现来源，不另建只有导流内容的推文知识卡片，也不要求新增推文全文归档。已经保存的分享文本和用户备注仍需保留。

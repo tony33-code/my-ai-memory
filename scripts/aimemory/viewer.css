@@ -1510,6 +1510,59 @@ body.global-graph-active .graph-scope.active {
 }
 
 /* Local reading workspace. Inlined on export so the saved page stays portable. */
+.notes-dialog {
+  box-sizing: border-box;
+  width: min(58rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  padding: clamp(1rem, 3vw, 2rem);
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow: auto;
+}
+.notes-dialog::backdrop { background: var(--backdrop); }
+.notes-heading, .notes-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+}
+.notes-heading h2 { margin: 0; overflow-wrap: anywhere; }
+.notes-actions { justify-content: flex-end; flex-wrap: wrap; }
+.notes-dialog textarea {
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: .45rem;
+  padding: .75rem;
+  resize: vertical;
+  color: inherit;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font: inherit;
+}
+.notes-list { display: grid; gap: .5rem; margin: 1rem 0 0; padding: 0; list-style: none; }
+.notes-list-row {
+  width: 100%; display: grid; gap: .35rem; padding: .8rem;
+  text-align: start; overflow-wrap: anywhere; color: var(--text); background: var(--panel);
+  border: 1px solid var(--line); border-radius: 8px; font: inherit; cursor: pointer;
+}
+.notes-list-row:hover, .notes-list-row[aria-current="true"] { background: var(--panel-selected); border-color: var(--focus); }
+.notes-list-row span { color: var(--muted); font-size: .85rem; }
+.notes-layout #notes-detail { min-width: 0; }
+.notes-layout #notes-detail:empty { display: none; }
+.notes-layout .notes-preview { margin-top: 1rem; }
+#notes-open { text-decoration: none; }
+.notes-actions .notes-primary { color: var(--bg); background: var(--accent); border-color: var(--accent); }
+.notes-sources { display: flex; flex-wrap: wrap; list-style: none; gap: .5rem; padding: 0; }
+.notes-sources button { white-space: normal; text-align: start; }
+.notes-preview { padding: 0; overflow-wrap: anywhere; }
+.note-card-choice { min-width: 0; display: flex; flex-direction: column; }
+.note-card-choice .knowledge-card { flex: 1; }
+.note-choice-label { align-self: start; display: flex; gap: .4rem; align-items: center; padding: .3rem; cursor: pointer; }
+#notes-compose { margin-bottom: .75rem; }
+
 :root {
   color-scheme: dark;
   --accent: #b4d5be;

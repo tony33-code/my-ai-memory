@@ -53,8 +53,8 @@ def valid_time(value):
 
 
 @contextmanager
-def locked(root):
-    target = Path(root) / 'storage/runtime/state.lock'
+def locked(root, *, name='state'):
+    target = Path(root) / 'storage/runtime' / (name + '.lock')
     target.parent.mkdir(parents=True, exist_ok=True)
     with target.open('a+b') as stream:
         deadline = time.monotonic() + 10

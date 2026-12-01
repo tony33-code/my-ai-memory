@@ -249,6 +249,10 @@ def main():
     reader_start = reader_sub.add_parser('start', help='前台启动阅读网页和本机阅读 API，Ctrl+C 停止')
     reader_start.add_argument('--port', type=int, default=8763)
     sub.add_parser("inbox", help="阅读所有待处理记录，列出原文与候选仓库")
+    notes = sub.add_parser('notes', help='处理阅览页已排队的详细笔记')
+    notes_sub = notes.add_subparsers(dest='notes_command', required=True)
+    notes_sub.add_parser('process', help='生成排队草稿并保留失败项')
+    notes_sub.add_parser('migrate', help='将旧本机笔记复制到双机状态同步目录')
     p = sub.add_parser("read-x", help="调用 gallery-dl 读取原帖，输出供 Codex 审阅")
     p.add_argument("url")
     p.add_argument("--cookies", type=Path)
@@ -291,6 +295,18 @@ def main():
     if args.command == 'sync' and args.timeout <= 0:
         parser.error('--timeout must be positive')
     root = args.root.resolve()
+    if args.command == 'notes':
+        from aimemory.notes import migrate, process_pending
+        try:
+            if args.notes_command == 'migrate':
+                print(json.dumps({'migrated': migrate(root)}))
+                return 0
+            result = process_pending(root)
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            return 2 if result['pending'] else 0
+        except (ValueError, OSError, TimeoutError) as error:
+            print(str(error), file=sys.stderr)
+            return 1
     if args.command == 'state':
         from aimemory import state_store, state_manager
         try:

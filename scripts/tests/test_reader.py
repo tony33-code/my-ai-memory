@@ -3,16 +3,18 @@ import asyncio
 import io
 import json
 from pathlib import Path
+import shutil
 import sys
 import tempfile
 import threading
+from subprocess import CompletedProcess
 import unittest
 from unittest.mock import patch
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from aimemory import archive, common, graph, reader, state_store
+from aimemory import archive, common, graph, notes, reader, state_store
 import reader_mcp_server
 import reader_server
 import viewer_server
@@ -309,11 +311,126 @@ class ReaderTests(unittest.TestCase):
         self.assertEqual(code, 200)
         self.assertIn('sandbox', headers['Content-Security-Policy'])
         self.assertIn(b'original', content)
+        state_store.record(self.root, 'card', 'example', 'lifecycle', {
+            'state': 'trashed', 'path': 'tools/example.md', 'sha256': snapshot.card('example')['sha256'],
+            'delete_id': 'd' * 32,
+        }, 'a' * 32)
         self.card.unlink()
-        for path in ('/', '/api/v1/cards', '/source/tools/example.md', '/api/v1/sources/' + source['id']):
+        for path, expected in (('/', 200), ('/api/v1/cards', 200), ('/source/tools/example.md', 404),
+                               ('/api/v1/sources/' + source['id'], 404)):
             code, _, body = self.request(base, path)
-            self.assertEqual(code, 503)
+            self.assertEqual(code, expected)
             self.assertNotIn(b'Reviewed evidence', body)
+
+    def test_detailed_notes_generate_from_checked_archives_and_save_only_on_request(self):
+        second = self.root / 'tools/second.md'
+        common.write(second, self.card.read_text(encoding='utf-8').replace('card_id: example', 'card_id: second'))
+        self.prepare()
+        base = self.start_server()
+
+        def post(path, payload):
+            code, _, body = self.request(base, '/api/v1/notes' + path, json.dumps(payload).encode(),
+                                         {'Content-Type': 'application/json'})
+            return code, json.loads(body)
+
+        selection = {'card_ids': ['example', 'second'], 'focus': '保留版本和配置'}
+        with patch.object(notes.shutil, 'which', return_value='codex'), patch.object(
+                notes.subprocess, 'run', return_value=CompletedProcess([], 0, '# Detailed note\n\nDraft', '')) as model:
+            self.assertEqual(post('/generate', selection)[0], 409)
+            model.assert_not_called()
+            for index, card_id in enumerate(selection['card_ids']):
+                state_store.record(self.root, 'card', card_id, 'reading', True, f'{index + 1:032x}')
+            code, draft = post('/generate', selection)
+            self.assertEqual(code, 200)
+            self.assertIn('Original evidence', model.call_args.kwargs['input'])
+            self.assertIn('保留版本和配置', model.call_args.kwargs['input'])
+            self.assertNotIn('<script>', model.call_args.kwargs['input'])
+        self.assertEqual(list(notes.stored_notes(self.root)), [])
+
+        payload = {**draft, 'id': 'c' * 32, 'version': 0}
+        code, saved = post('', payload)
+        self.assertEqual(code, 200)
+        self.assertEqual(post('', payload), (200, saved))
+        self.assertEqual(post('', {**payload, 'markdown': 'stale edit'})[0], 409)
+        code, updated = post('', {**payload, 'version': 1, 'markdown': '# Revised\n\nNew detail'})
+        self.assertEqual(code, 200)
+        self.assertEqual(updated['version'], 2)
+        self.assertEqual(json.loads(self.request(base, '/api/v1/notes')[2])['notes'], [updated])
+
+        sha = draft['sources'][0]['sha256']
+        state_store.record(self.root, 'card', 'example', 'lifecycle', {
+            'state': 'trashed', 'path': 'tools/example.md', 'sha256': sha, 'delete_id': 'd' * 32,
+        }, 'a' * 32)
+        self.assertEqual(json.loads(self.request(base, '/api/v1/notes')[2])['notes'], [])
+        self.assertEqual(post('', {**payload, 'version': 2})[0], 409)
+        self.card.unlink()
+        reader.purge_snapshots(self.root, {'tools/example.md'})
+        self.assertEqual(list(notes.stored_notes(self.root)), [])
+
+    def test_queued_note_retries_and_remains_a_draft_until_saved(self):
+        self.prepare()
+        base = self.start_server()
+        payload = {'id': 'e' * 32, 'card_ids': ['example'], 'focus': '保留实测范围'}
+        headers = {'Content-Type': 'application/json'}
+        with patch.object(notes, 'generate') as generate:
+            for _ in range(2):
+                code, _, body = self.request(base, '/api/v1/notes/queue', json.dumps(payload).encode(), headers)
+                self.assertEqual(code, 200)
+                queued = json.loads(body)
+                self.assertEqual(queued['status'], 'queued')
+            generate.assert_not_called()
+            generate.side_effect = notes.NoteError('暂时失败', 502)
+            self.assertEqual(notes.process_pending(self.root)['pending'][0]['id'], payload['id'])
+            self.assertEqual(notes.list_notes(self.root, reader.Snapshot(self.root))[0]['last_error'], '暂时失败')
+            generate.side_effect = None
+            generate.return_value = {'markdown': '# 技术笔记\n\n已核实的版本与条件。', 'sources': queued['sources']}
+            self.assertEqual(notes.process_pending(self.root)['generated'][0]['id'], payload['id'])
+            self.assertEqual(notes.process_pending(self.root), {'generated': [], 'pending': []})
+        draft = notes.list_notes(self.root, reader.Snapshot(self.root))[0]
+        self.assertEqual(draft['status'], 'draft')
+        self.assertNotIn('last_error', draft)
+        save_payload = {key: draft[key] for key in ('id', 'version', 'markdown', 'sources')}
+        code, _, body = self.request(base, '/api/v1/notes', json.dumps(save_payload).encode(), headers)
+        self.assertEqual(code, 200)
+        self.assertEqual(json.loads(body)['status'], 'saved')
+
+    def test_note_sync_keeps_deletion_after_a_late_offline_edit(self):
+        self.prepare()
+        snapshot = reader.Snapshot(self.root)
+        peer = ReaderTests()
+        peer.setUp()
+        self.addCleanup(peer.doCleanups)
+        peer.prepare()
+        sync_dir = 'storage/state/notes'
+        note_id = 'f' * 32
+        payload = {'id': note_id, 'version': 0, 'markdown': '# Original',
+                   'sources': notes.references([snapshot.card('example')])}
+        saved = notes.save(self.root, snapshot, payload)
+        shutil.copytree(self.root / sync_dir, peer.root / sync_dir, dirs_exist_ok=True)
+        self.assertEqual(notes.get_note(peer.root, note_id), saved)
+        changed = notes.save(peer.root, reader.Snapshot(peer.root), {
+            **payload, 'markdown': '# Offline edit', 'version': 1, 'base_revision': saved['revision']})
+
+        base = self.start_server()
+        for _ in range(2):
+            self.assertEqual(self.request(base, '/api/v1/notes/delete', json.dumps({'id': note_id}).encode(),
+                                          {'Content-Type': 'application/json'})[0], 200)
+        shutil.copytree(peer.root / sync_dir, self.root / sync_dir, dirs_exist_ok=True)
+        shutil.copytree(self.root / sync_dir, peer.root / sync_dir, dirs_exist_ok=True)
+        self.assertIsNone(notes.get_note(self.root, note_id))
+        self.assertIsNone(notes.get_note(peer.root, note_id))
+        with self.assertRaisesRegex(notes.NoteError, '笔记已删除'):
+            notes.save(peer.root, reader.Snapshot(peer.root), {**payload, 'version': changed['version']})
+
+    def test_legacy_note_migration_is_idempotent(self):
+        note_id = 'a' * 32
+        old = {'id': note_id, 'title': 'Legacy', 'status': 'saved', 'version': 1, 'markdown': '# Legacy',
+               'sources': [], 'updated_at': common.now()}
+        common.json_write(self.root / 'storage/notes' / (note_id + '.json'), old)
+        self.assertEqual(notes.migrate(self.root), 1)
+        self.assertEqual(notes.migrate(self.root), 0)
+        self.assertEqual(notes.get_note(self.root, note_id)['markdown'], old['markdown'])
+        self.assertEqual(len(list((self.root / 'storage/state/notes' / note_id).glob('*.json'))), 1)
 
 
 class ExistingArchivePolicyTests(unittest.TestCase):

@@ -320,12 +320,15 @@ def status(root):
 
 def purge_snapshots(root, card_paths):
     """Called under the producer write lock, after the active index excludes deleted cards."""
+    from . import notes
+
     root = Path(root).resolve()
     for path in card_paths:
         if _card_path(root, path).exists():
             raise ValueError('A card was restored; do not purge its reader snapshots: ' + path)
     base = root / 'storage/read-releases'
     if not base.exists():
+        notes.purge(root, card_paths)
         return []
     pending_path = base / 'purge-pending.json'
     pending = json_read(pending_path) if pending_path.exists() else {}
@@ -372,6 +375,7 @@ def purge_snapshots(root, card_paths):
                 json_write(pending_path, pending)
             else:
                 pending_path.unlink()
+        notes.purge(root, card_paths)
         return []
     # A partial rmtree can remove manifest.json before a Windows sharing failure.
     # Persist only identities/paths first so retry can finish without reading deleted metadata.
@@ -388,4 +392,5 @@ def purge_snapshots(root, card_paths):
         json_write(pending_path, pending)
     if not pending:
         pending_path.unlink()
+    notes.purge(root, card_paths)
     return [folder.name for folder in matches]

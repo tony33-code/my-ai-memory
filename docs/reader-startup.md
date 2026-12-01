@@ -37,6 +37,15 @@
 
 本机浏览与文字筛选使用快照，不依赖 LightRAG。语义搜索要求 LightRAG 活动索引与快照的卡片路径、SHA 和 revision 相符；不匹配时不自动重建索引。
 
+## 详细笔记
+
+- 在卡片详情点击「生成详细笔记」，或将阅读状态筛选为「已读」，勾选 2–8 张卡片后点击「合成主题笔记」。可填写关注点，用于决定笔记的主题和侧重。
+- 选「立即生成」当场查看草稿，或选「处理 Inbox 时生成」持久保存请求。每日 Inbox 任务调用 `scripts/memory.py notes process`，从当前阅读快照生成草稿，失败项保留到下轮。
+- 生成通过本机已登录的 Codex CLI 处理关注点、所选卡片和快照内的 Markdown、纯文本归档。长材料采用摘录，图片、视频和 PDF 附件不直接输入。生成需要网络连接。
+- 「我的笔记」列表支持查看排队状态、阅读正文和打开来源。草稿可预览、编辑和保存，也可在详情点击「删除笔记」并再次确认。删除排队项会取消生成，删除标记会同步到另一台设备。
+- 笔记和队列保存在 `storage/state/notes/`，随 [统一状态文件夹](reading-state-sync.md) 同步。阅览服务启动时复制旧 `storage/notes/` 笔记到此目录，保留原文件。两台机器使用同一版本代码，Inbox 自动生成只在指定设备运行。
+- 来源卡片进入回收站时隐藏相关笔记，恢复后可继续打开。来源永久清理时发布对应笔记的删除标记。
+
 ## 私有远程访问
 
 统一阅览网页只监听 `127.0.0.1:8763`。远程访问通过 Tailscale Serve HTTPS 代理，并校验本机 `storage/runtime/reader-access.json` 中的准确 `serve_host` 和 `allowed_users`。配置格式：
@@ -61,6 +70,10 @@
 | `GET /api/v1/graph` | 图谱节点和关系 |
 | `GET /api/v1/sources/{source_id}` | 快照中的归档来源 |
 | `POST /api/v1/search` | LightRAG 只读检索 |
+| `POST /api/v1/notes/generate` | 按所选卡片与关注点生成详细笔记草稿 |
+| `POST /api/v1/notes/queue` | 将选材与关注点加入 Inbox 笔记队列 |
+| `POST /api/v1/notes/delete` | 删除指定笔记或取消排队，并同步删除标记 |
+| `GET /api/v1/notes`、`POST /api/v1/notes` | 列出及保存笔记 |
 | `GET/POST /api/v1/reading-state` | 读取或显式修改已读状态 |
 | `POST /api/v1/delete-request` | 提交已确认的移入回收站或永久清理请求 |
 

@@ -25,7 +25,7 @@
 | 文件夹 ID | `my-ai-memory-state`，两边相同 |
 | 路径 | 各自仓库的 `storage/state/` |
 | 类型 | Send & Receive |
-| 内容 | events 和 receipts；忽略 `*.tmp` |
+| 内容 | events、receipts 和 notes。忽略 `*.tmp` |
 | 运行 | 文件监视开启，保留周期扫描，此目录保持启用 |
 
 配置助手默认预览，`--apply` 在 Syncthing 停止时备份配置、添加文件夹并复用现有 web 文件夹的受信任设备，保留原 posts/web 配置；不会启动服务，也不会自动接受另一台共享。
@@ -36,6 +36,8 @@
 ```
 
 另一台升级相同代码后，接受同 ID 文件夹并选择本地 `storage/state/`。若此前配置过独立 reading-state 文件夹，确认迁移完成后暂停旧目录，只让统一目录继续写入。runtime、锁、任务队列、回收站、活动 LightRAG 数据库不参与同步。
+
+详细笔记、生成队列和删除标记随 `storage/state/notes/` 双向同步。每次保存写入独立修订文件。两台同时编辑同一笔记时，按版本、更新时间和修订编号选出显示内容。删除标记优先于任何版本，离线编辑到达后仍保留删除结果。生成由指定设备的每日 Inbox 任务执行，另一台同步并查看结果。
 
 Markdown/代码仍由 Git 传输，posts/web 仍按原方案，GitHub 源码按固定 commit 恢复。事件到达不表示正文和索引已经到位。`pending_content` 和 `pending_lifecycle` 显示尚缺条件。直传需要两台在线时间有交集；无交集时使用常在线 NAS/小主机保存文件。网络中继不能代替离线存储。
 

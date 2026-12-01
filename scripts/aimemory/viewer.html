@@ -34,6 +34,7 @@
     <nav class="tabs" aria-label="知识视图">
       <button id="library-tab" class="tab active" type="button">知识卡片</button>
       <button id="topics-tab" class="tab" type="button">主题综述</button>
+      <a id="notes-open" class="tab" href="#notes" hidden>我的笔记</a>
       <button id="graph-tab" class="tab" type="button">关系图</button>
     </nav>
   </header>
@@ -43,6 +44,7 @@
 
   <main id="library-view" class="library-layout">
     <section class="library-list" aria-label="知识卡片列表">
+      <button id="notes-compose" class="dialog-button" type="button" hidden>合成主题笔记</button>
       <div id="card-grid" class="card-grid"></div>
     </section>
     <article id="card-detail" class="detail-panel" aria-live="polite"></article>
@@ -91,6 +93,40 @@
     </section>
   </main>
 
+  <main id="notes-view" class="library-layout notes-layout" hidden>
+    <section class="library-list" aria-labelledby="notes-list-heading">
+      <div class="notes-heading"><h2 id="notes-list-heading">笔记列表</h2><button id="notes-refresh" class="dialog-button" type="button">刷新</button></div>
+      <p id="notes-list-status" role="status" aria-live="polite" hidden></p>
+      <ul id="notes-list" class="notes-list"></ul>
+    </section>
+    <article id="notes-detail" class="detail-panel" aria-label="笔记内容"></article>
+  </main>
+
+  <dialog id="notes-dialog" class="notes-dialog" aria-labelledby="notes-title">
+    <div class="notes-heading"><h2 id="notes-title">详细笔记</h2><button id="notes-close" class="dialog-button" type="button">关闭</button></div>
+    <p id="notes-status" role="status" aria-live="polite" hidden></p>
+    <div>
+      <ul id="notes-sources" class="notes-sources" aria-label="来源卡片"></ul>
+      <div id="notes-setup">
+        <label for="notes-focus">关注点（可选）</label>
+        <textarea id="notes-focus" rows="3" maxlength="1000" placeholder="例如：比较实际接入条件，保留关键版本和验证步骤"></textarea>
+        <p class="muted">生成时会把关注点、所选卡片和归档文字发送给已登录的 Codex。</p>
+        <div class="notes-actions">
+          <button id="notes-queue" class="dialog-button" type="button">处理 Inbox 时生成</button>
+          <button id="notes-generate" class="dialog-button notes-primary" type="button">立即生成</button>
+        </div>
+      </div>
+      <div id="notes-draft" hidden>
+        <div class="notes-actions">
+          <button id="notes-edit" class="dialog-button" type="button">编辑 Markdown</button>
+          <button id="notes-save" class="dialog-button" type="button">保存笔记</button>
+        </div>
+        <textarea id="notes-markdown" rows="15" maxlength="120000" aria-label="笔记 Markdown" hidden></textarea>
+        <article id="notes-preview" class="section-body notes-preview" aria-label="笔记预览"></article>
+      </div>
+    </div>
+  </dialog>
+
   <dialog id="delete-dialog" class="delete-dialog" aria-labelledby="delete-dialog-title">
     <h2 id="delete-dialog-title">确认删除知识卡片</h2>
     <p id="delete-dialog-name"></p>
@@ -107,6 +143,7 @@
       <div class="trash-page-title"><h2 id="trash-title">回收站</h2><span id="trash-count" class="trash-count"></span></div>
       <button id="trash-empty" class="trash-danger" type="button">清空回收站</button>
     </div>
+    <p id="notes-purge-impact" class="muted" hidden>永久清理卡片时，相关笔记也会删除并同步。</p>
     <div class="trash-tools">
       <input id="trash-search" type="search" placeholder="搜索卡片标题、原位置或来源路径" aria-label="搜索回收站">
       <label class="trash-page-size">每页<select id="trash-page-size" aria-label="每页条目数"><option value="20">20</option><option value="50">50</option><option value="100">100</option></select>项</label>
@@ -237,12 +274,168 @@
     const graphWorkspace=document.querySelector('#graph-view'),graphExplorerBar=graphWorkspace.querySelector('.graph-explorer-bar'),headerToolbar=document.querySelector('header .toolbar');
     function placeGraphExplorerBar(inHeader){const parent=inHeader?headerToolbar:graphWorkspace;if(graphExplorerBar.parentElement===parent)return;if(inHeader)parent.append(graphExplorerBar);else parent.prepend(graphExplorerBar)}
     const readOnly=data.read_only===true;
+    const notesAvailable=data.notes_available===true;
     const managementApiAvailable=!readOnly&&data.management_api_available===true;
     const consumerRequestsAvailable=readOnly;
+    const noteSelection=new Set(),cardsById=new Map(data.cards.map(card=>[card.id,card]));
+    const notesDialog=document.querySelector('#notes-dialog');
+    const noteElement=name=>document.querySelector('#notes-'+name);
+    let noteJob=null,notePending=false,noteNeedsSaving=false;
+    let displayedNotes=[],focusedNoteId=null,notesLoading=false;
+
+    function noteButton(label,action){
+      const button=document.createElement('button');button.type='button';button.className='dialog-button';button.textContent=label;button.onclick=action;return button;
+    }
+    function noteStatus(message){noteElement('status').textContent=message;noteElement('status').hidden=!message}
+    function noteBusy(value){
+      notePending=value;
+      for(const name of ['close','generate','queue','save','edit','focus','markdown'])noteElement(name).disabled=value;
+    }
+    async function noteRequest(suffix='',payload){
+      const options=payload?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}:{cache:'no-store'};
+      const response=await fetch('/api/v1/notes'+suffix,options),result=await response.json();
+      if(!response.ok)throw new Error(result.error||'笔记请求失败');
+      return result;
+    }
+    function closeNotes(){
+      if(!notePending&&(!noteNeedsSaving||window.confirm('草稿有未保存的内容。关闭并放弃修改？')))notesDialog.close();
+    }
+    function showNotePreview(){
+      noteElement('preview').replaceChildren();renderMarkdown(noteElement('preview'),noteElement('markdown').value);
+      noteElement('preview').hidden=false;noteElement('markdown').hidden=true;noteElement('edit').textContent='编辑 Markdown';
+    }
+    function showNoteWorkspace(sources,saved=null){
+      noteJob=saved||{id:crypto.randomUUID().replaceAll('-',''),version:0,sources};
+      noteNeedsSaving=false;noteStatus('');
+      noteElement('title').textContent=saved?saved.title:sources.length>1?'合成主题笔记':'生成详细笔记';
+      noteElement('setup').hidden=Boolean(saved);noteElement('draft').hidden=!saved;
+      noteElement('focus').value='';noteElement('markdown').value=saved?.markdown||'';
+      renderNoteSources(noteElement('sources'),sources,card=>{closeNotes();if(!notesDialog.open)openLibraryCard(card)});
+      if(saved)showNotePreview();
+      if(!notesDialog.open)notesDialog.showModal();
+    }
+    function renderNoteSources(list,sources,openCard){
+      list.replaceChildren();
+      for(const source of sources){
+        const li=document.createElement('li'),card=cardsById.get(source.id);
+        const link=noteButton(card?titleOf(card):source.path,()=>openCard(card));
+        link.disabled=!card;li.append(link);list.append(li);
+      }
+    }
+    const noteStateLabel=note=>note.status==='queued'?(note.last_error?'等待重试':'等待 Inbox 处理'):note.status==='draft'?'待审阅草稿':'已保存';
+    function renderNotesPage(){
+      const list=noteElement('list'),detail=noteElement('detail');
+      const selected=displayedNotes.find(note=>note.id===focusedNoteId)||displayedNotes[0];
+      focusedNoteId=selected?.id||null;list.replaceChildren();detail.replaceChildren();
+      for(const note of displayedNotes){
+        const item=document.createElement('li'),button=noteButton('',()=>{focusedNoteId=note.id;renderNotesPage();
+          noteElement('detail').querySelector('h2')?.focus();
+          if(matchMedia('(max-width:760px)').matches)detail.scrollIntoView({block:'start'});
+        });
+        const title=document.createElement('strong'),meta=document.createElement('span');
+        title.textContent=note.title;meta.textContent=`${noteStateLabel(note)} · ${new Date(note.updated_at).toLocaleDateString('zh-CN')}`;
+        button.className='notes-list-row';button.setAttribute('aria-current',String(note.id===focusedNoteId));
+        button.append(title,meta);item.append(button);list.append(item);
+      }
+      if(!selected)return;
+      const heading=document.createElement('h2'),status=document.createElement('p'),sources=document.createElement('ul');
+      heading.textContent=selected.title;heading.tabIndex=-1;status.className='muted';status.textContent=noteStateLabel(selected);
+      sources.className='notes-sources';sources.setAttribute('aria-label','来源卡片');renderNoteSources(sources,selected.sources,openLibraryCard);
+      const actions=document.createElement('div');actions.className='notes-actions';
+      if(selected.status!=='queued')actions.append(noteButton(selected.status==='draft'?'审阅与保存':'编辑笔记',()=>showNoteWorkspace(selected.sources,selected)));
+      const remove=noteButton('删除笔记',async()=>{
+        if(remove.dataset.confirm!=='true'){
+          remove.dataset.confirm='true';remove.textContent='确认删除笔记';
+          status.textContent='确认后将删除这条笔记，删除会同步到另一台设备。';return;
+        }
+        remove.disabled=true;
+        try{
+          await noteRequest('/delete',{id:selected.id});
+          displayedNotes=displayedNotes.filter(note=>note.id!==selected.id);renderNotesPage();
+          const feedback=noteElement('list-status');feedback.hidden=false;feedback.textContent='笔记已删除。';
+        }catch(error){status.textContent=error.message;remove.disabled=false}
+      });
+      remove.className='delete-button';actions.append(remove);detail.append(heading,status,sources,actions);
+      if(selected.status==='queued'){
+        const message=document.createElement('p');message.textContent=selected.last_error?`${selected.last_error} 下次处理 Inbox 时重试。`:'将在下次处理 Inbox 时生成草稿。';detail.append(message);
+        if(selected.focus){const focus=document.createElement('p');focus.textContent='关注点：'+selected.focus;detail.append(focus)}
+        return;
+      }
+      const body=document.createElement('div');body.className='section-body notes-preview';
+      renderMarkdown(body,selected.markdown.replace(/^\s*#\s+[^\n]+\n?/,''));detail.append(body);
+    }
+    async function refreshNotes(){
+      if(notesLoading)return;
+      notesLoading=true;noteElement('refresh').disabled=true;
+      const status=noteElement('list-status');status.hidden=false;status.textContent='正在读取笔记…';
+      try{
+        const {notes}=await noteRequest();
+        displayedNotes=notes;renderNotesPage();status.hidden=notes.length>0;status.textContent=notes.length?'':'还没有笔记。可从知识卡片生成。';
+      }catch(error){status.textContent=error.message}finally{notesLoading=false;noteElement('refresh').disabled=false}
+    }
+    noteElement('open').hidden=!notesAvailable;noteElement('refresh').onclick=refreshNotes;
+    noteElement('purge-impact').hidden=!notesAvailable;
+    noteElement('close').onclick=closeNotes;
+    notesDialog.addEventListener('cancel',event=>{event.preventDefault();closeNotes()});
+    noteElement('queue').onclick=async()=>{
+      noteBusy(true);noteStatus('正在加入笔记队列…');
+      try{
+        await noteRequest('/queue',{id:noteJob.id,card_ids:noteJob.sources.map(source=>source.id),focus:noteElement('focus').value.trim()});
+        focusedNoteId=noteJob.id;notesDialog.close();if(location.hash==='#notes')await refreshNotes();else location.hash='notes';
+      }catch(error){noteStatus(error.message)}finally{noteBusy(false)}
+    };
+    noteElement('generate').onclick=async()=>{
+      noteBusy(true);noteStatus('Codex 正在整理来源并撰写草稿…');
+      try{
+        const result=await noteRequest('/generate',{card_ids:noteJob.sources.map(source=>source.id),focus:noteElement('focus').value.trim()});
+        noteJob.sources=result.sources;noteElement('markdown').value=result.markdown;
+        noteElement('setup').hidden=true;noteElement('draft').hidden=false;noteNeedsSaving=true;
+        showNotePreview();noteStatus('草稿已生成，可以编辑或保存。');
+      }catch(error){noteStatus(error.message)}finally{noteBusy(false)}
+    };
+    noteElement('markdown').addEventListener('input',()=>{noteNeedsSaving=noteElement('markdown').value!==noteJob.markdown});
+    noteElement('edit').onclick=()=>{
+      if(noteElement('markdown').hidden){
+        noteElement('preview').hidden=true;noteElement('markdown').hidden=false;noteElement('markdown').focus();noteElement('edit').textContent='查看预览';
+      }else showNotePreview();
+    };
+    noteElement('save').onclick=async()=>{
+      if(!noteNeedsSaving&&noteJob.status!=='draft'){noteStatus('笔记已经保存。');return}
+      noteBusy(true);
+      try{
+        const {id,version,sources,revision}=noteJob;
+        noteJob=await noteRequest('',{id,version,sources,base_revision:revision,markdown:noteElement('markdown').value});
+        noteNeedsSaving=false;noteElement('markdown').value=noteJob.markdown;
+        noteElement('title').textContent=noteJob.title;showNotePreview();noteStatus('笔记已保存。');
+        if(location.hash==='#notes')await refreshNotes();
+      }catch(error){noteStatus(error.message)}finally{noteBusy(false)}
+    };
+    function updateComposeButton(){
+      const button=noteElement('compose');button.disabled=noteSelection.size<2;
+      button.textContent='合成主题笔记'+(noteSelection.size?`（${noteSelection.size}）`:'');
+    }
+    noteElement('compose').onclick=()=>showNoteWorkspace([...noteSelection].map(id=>cardsById.get(id)));
     function captureViewState(){return {view:!document.querySelector('#topics-view').hidden?'topics':document.querySelector('#graph-view').hidden?'library':'graph',graphMode,graphCardPath,selectedCardPath:selectedCard?.path||'',selectedTopicPath:selectedTopicSummary?.path||'',search:document.querySelector('#search').value,searchScope:document.querySelector('#search-scope').value,category:document.querySelector('#category-filter').value,subcategory:document.querySelector('#subcategory-filter').value,source:document.querySelector('#source-filter').value,read:document.querySelector('#read-filter').value,graphCategory:graphCategoryFilter.value,graphSubcategory:graphSubcategoryFilter.value,libraryScroll:document.querySelector('.library-list').scrollTop,graphScroll:document.querySelector('#graph-view').scrollTop}}
     function pushCurrentView(){viewHistory.push(captureViewState());if(viewHistory.length>30)viewHistory.shift()}
-    function setTabView(view){resetSearchNavigation();const graph=view==='graph',topics=view==='topics'&&topicSummaries.length>0,global=graph&&graphMode==='global';primaryView=graph?'graph':topics?'topics':'library';placeGraphExplorerBar(global);document.querySelector('#library-view').hidden=graph||topics;document.querySelector('#topics-view').hidden=!topics;document.querySelector('#graph-view').hidden=!graph;document.querySelector('#library-tab').classList.toggle('active',!graph&&!topics);document.querySelector('#topics-tab').classList.toggle('active',topics);document.querySelector('#graph-tab').classList.toggle('active',graph);for(const id of ['category-filter','subcategory-filter','source-filter','read-filter'])document.querySelector('#'+id).hidden=topics;document.body.classList.toggle('global-graph-active',global)}
-    function applyPageRoute(){const trash=location.hash==='#trash';document.querySelector('#trash-view').hidden=!trash;headerToolbar.hidden=trash;document.querySelector('header .tabs').hidden=trash;document.querySelector('#page-title').textContent=trash?'回收站':'知识阅览';if(trash){placeGraphExplorerBar(false);document.body.classList.remove('global-graph-active');const notice=sessionStorage.getItem('my-ai-memory:trash-notice:v1');if(notice){document.querySelector('#trash-status').textContent=notice;sessionStorage.removeItem('my-ai-memory:trash-notice:v1')}document.querySelector('#library-view').hidden=true;document.querySelector('#topics-view').hidden=true;document.querySelector('#graph-view').hidden=true;refreshTrash()}else setTabView(primaryView)}
+    function setTabView(view){
+      if(location.hash==='#notes')history.pushState(null,'',location.pathname+location.search);
+      noteElement('view').hidden=true;noteElement('open').classList.remove('active');noteElement('open').removeAttribute('aria-current');
+      headerToolbar.hidden=false;document.querySelector('#page-title').textContent='知识阅览';
+      resetSearchNavigation();const graph=view==='graph',topics=view==='topics'&&topicSummaries.length>0,global=graph&&graphMode==='global';primaryView=graph?'graph':topics?'topics':'library';placeGraphExplorerBar(global);document.querySelector('#library-view').hidden=graph||topics;document.querySelector('#topics-view').hidden=!topics;document.querySelector('#graph-view').hidden=!graph;document.querySelector('#library-tab').classList.toggle('active',!graph&&!topics);document.querySelector('#topics-tab').classList.toggle('active',topics);document.querySelector('#graph-tab').classList.toggle('active',graph);for(const id of ['category-filter','subcategory-filter','source-filter','read-filter'])document.querySelector('#'+id).hidden=topics;document.body.classList.toggle('global-graph-active',global)
+    }
+    function applyPageRoute(){
+      const trash=location.hash==='#trash',notesPage=notesAvailable&&location.hash==='#notes';
+      document.querySelector('#trash-view').hidden=!trash;noteElement('view').hidden=!notesPage;
+      document.querySelector('header .tabs').hidden=trash;
+      if(!trash&&!notesPage){setTabView(primaryView);return}
+      headerToolbar.hidden=true;placeGraphExplorerBar(false);document.body.classList.remove('global-graph-active');
+      document.querySelector('#page-title').textContent=trash?'回收站':'我的笔记';
+      for(const id of ['library','topics','graph']){document.querySelector('#'+id+'-view').hidden=true;document.querySelector('#'+id+'-tab').classList.remove('active')}
+      noteElement('open').classList.toggle('active',notesPage);
+      if(notesPage){noteElement('open').setAttribute('aria-current','page');refreshNotes();return}
+      const notice=sessionStorage.getItem('my-ai-memory:trash-notice:v1');
+      if(notice){document.querySelector('#trash-status').textContent=notice;sessionStorage.removeItem('my-ai-memory:trash-notice:v1')}refreshTrash();
+    }
     function navigateToTrash(){const clear=document.querySelector('#trash-empty');clear.textContent='清空回收站';delete clear.dataset.armed;if(location.hash==='#trash')refreshTrash();else location.hash='trash'}
     function leaveTrashPage(){if(location.hash==='#trash'){history.replaceState(null,'',location.pathname+location.search);applyPageRoute()}else setTabView(primaryView)}
     function restoreViewState(state){
@@ -321,7 +514,7 @@
         const bullet=line.match(/^\s*[-*+]\s+(.+)/),number=line.match(/^\s*\d+[.)]\s+(.+)/);
         if(bullet||number){flushParagraph();const kind=bullet?'ul':'ol';if(!list||listType!==kind){flushList();list=document.createElement(kind);listType=kind}const li=document.createElement('li');appendInline(li,(bullet||number)[1],basePath);list.append(li);continue}
         flushList();
-        const heading=line.match(/^\s*#{1,2}\s+(.+)/);if(heading){const h=document.createElement('h3');h.textContent=heading[1];target.append(h);continue}
+        const heading=line.match(/^\s*#{1,2}\s+(.+)/);if(heading){flushParagraph();const h=document.createElement('h3');h.textContent=heading[1];target.append(h);continue}
         const subheading=line.match(/^\s*#{3,6}\s+(.+)/);if(subheading){flushParagraph();const h=document.createElement('h4');h.textContent=subheading[1];target.append(h);continue}
         if(/^\s*>/.test(line)){flushParagraph();const q=document.createElement('blockquote');appendInline(q,line.replace(/^\s*>\s?/,''),basePath);target.append(q);continue}
         if(!line.trim()){flushParagraph();continue}
@@ -393,6 +586,9 @@
       resetSearchNavigation();
       const query=document.querySelector('#search').value.trim(),terms=searchTerms(query),scopes=readSearchScopes(),category=document.querySelector('#category-filter').value,subcategory=document.querySelector('#subcategory-filter').value,source=document.querySelector('#source-filter').value,readFilter=document.querySelector('#read-filter').value;
       const cards=orderedCards.filter(card=>matchesSearch(card,terms,scopes)&&(!category||categoryOf(card)===category)&&(!subcategory||subcategoryOf(card)===subcategory)&&(!source||metaOf(card).type===source)&&matchesRead(card,readFilter));
+      const selectingNotes=notesAvailable&&readFilter==='read'&&readingReady;
+      if(readingReady)for(const id of noteSelection)if(stateOf(cardsById.get(id))?.is_read!==true)noteSelection.delete(id);
+      noteElement('compose').hidden=!selectingNotes;updateComposeButton();
       const hasConditions=Boolean(terms.length||category||subcategory||source||readFilter);
       const grid=document.querySelector('#card-grid');cardRevealObserver.disconnect();grid.replaceChildren();document.querySelector('#result-count').textContent=hasConditions?`找到 ${cards.length} / ${data.cards.length} 篇`:`全部 ${data.cards.length} 篇`;
       document.querySelector('#stats').textContent=`${data.cards.length} 篇已入库 · ${data.nodes.length} 个实体 · ${data.edges.length} 条关系`;
@@ -408,7 +604,16 @@
         const summary=document.createElement('p');summary.className='card-summary';appendHighlightedText(summary,meta.summary||'尚未填写摘要。',scopes.summary?terms:[]);button.append(summary);
         const points=Array.isArray(meta.key_points)?meta.key_points:[];if(points.length){const ul=document.createElement('ul');ul.className='card-points';for(const point of points.slice(0,3)){const li=document.createElement('li');li.textContent=point;ul.append(li)}button.append(ul)}
         const hit=makeSearchHit(searchContext(card,terms,scopes),terms);if(hit)button.append(hit);
-        button.addEventListener('click',()=>{if(selectedCard?.path!==card.path)pushCurrentView();selectedCard=card;renderLibrary();renderDetail(card);if(matchMedia('(max-width:760px)').matches)document.querySelector('#card-detail').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth',block:'start'})});grid.append(button);
+        button.addEventListener('click',()=>{if(selectedCard?.path!==card.path)pushCurrentView();selectedCard=card;renderLibrary();renderDetail(card);if(matchMedia('(max-width:760px)').matches)document.querySelector('#card-detail').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth',block:'start'})});
+        if(selectingNotes&&stateOf(card)?.is_read===true){
+          const row=document.createElement('div'),label=document.createElement('label'),checkbox=document.createElement('input');
+          row.className='note-card-choice';label.className='note-choice-label';checkbox.type='checkbox';checkbox.checked=noteSelection.has(card.id);
+          checkbox.setAttribute('aria-label','选择 '+titleOf(card)+' 合成主题笔记');label.append(checkbox,'选入笔记');row.append(label,button);grid.append(row);
+          checkbox.onchange=()=>{
+            if(checkbox.checked&&noteSelection.size>=8){checkbox.checked=false;showReadingFeedback('一次最多选择 8 张卡片。');return}
+            if(checkbox.checked)noteSelection.add(card.id);else noteSelection.delete(card.id);updateComposeButton();
+          };
+        }else grid.append(button);
       }
       if(selectedCard&&cards.some(card=>card.path===selectedCard.path))renderDetail(selectedCard);else if(cards[0]){selectedCard=cards[0];renderDetail(selectedCard)}else renderDetail(null);
     }
@@ -483,7 +688,7 @@
     function renderDetail(card){
       const panel=document.querySelector('#card-detail');if(panel.dataset.cardPath!==card?.path){panel.scrollTop=0;panel.dataset.cardPath=card?.path||''}panel.replaceChildren();if(!card){const empty=document.createElement('p');empty.className='empty';empty.textContent='选择一张卡片查看摘要和证据。';panel.append(empty);return}
       const progress=document.createElement('div');progress.className='reading-progress';progress.setAttribute('role','progressbar');progress.setAttribute('aria-label','本卡片阅读进度');progress.setAttribute('aria-valuemin','0');progress.setAttribute('aria-valuemax','100');progress.setAttribute('aria-valuenow','0');progress.append(document.createElement('span'));panel.append(progress);const meta=metaOf(card),header=document.createElement('div');header.className='detail-header';const title=document.createElement('h2');title.textContent=titleOf(card);header.append(title);
-      const actions=document.createElement('div');actions.className='detail-actions';const listReturn=document.createElement('button');listReturn.type='button';listReturn.className='return-button mobile-list-return';listReturn.textContent='返回列表';listReturn.onclick=()=>document.querySelector('.library-list').scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});actions.append(listReturn,makeReadToggle(card));const open=document.createElement('a');open.href=(readOnly||managementApiAvailable)?`/source/${card.path.split('/').map(encodeURIComponent).join('/')}`:`../../${card.path.split('/').map(encodeURIComponent).join('/')}`;open.textContent='打开 Markdown';open.target='_blank';open.rel='noopener noreferrer';open.className='file-link';actions.append(open);if(!readOnly||consumerRequestsAvailable)actions.append(makeDeleteButton(card));header.append(actions);panel.append(header);
+      const actions=document.createElement('div');actions.className='detail-actions';const listReturn=document.createElement('button');listReturn.type='button';listReturn.className='return-button mobile-list-return';listReturn.textContent='返回列表';listReturn.onclick=()=>document.querySelector('.library-list').scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});actions.append(listReturn,makeReadToggle(card));const open=document.createElement('a');open.href=(readOnly||managementApiAvailable)?`/source/${card.path.split('/').map(encodeURIComponent).join('/')}`:`../../${card.path.split('/').map(encodeURIComponent).join('/')}`;open.textContent='打开 Markdown';open.target='_blank';open.rel='noopener noreferrer';open.className='file-link';actions.append(open);if(notesAvailable)actions.append(noteButton('生成详细笔记',()=>showNoteWorkspace([card])));if(!readOnly||consumerRequestsAvailable)actions.append(makeDeleteButton(card));header.append(actions);panel.append(header);
       const badges=document.createElement('div');badges.className='badges';badges.append(makeBadge(categoryName(categoryOf(card)),'category'));if(subcategoryOf(card))badges.append(makeBadge(subcategoryOf(card),'subcategory'));badges.append(makeBadge(typeName(meta.type),'source'),makeBadge(meta.status==='processed'?'已入库':'待处理'),makeBadge(readLabel(card),isRead(card)?'read':'unread'));if(meta.created)badges.append(makeBadge(meta.created,'date'));panel.append(badges);
       const summary=document.createElement('p');summary.className='detail-summary';summary.textContent=meta.summary||'这张卡片还没有摘要。';panel.append(summary);
       const points=Array.isArray(meta.key_points)?meta.key_points:[];if(points.length){const heading=document.createElement('h3');heading.textContent='核心要点';panel.append(heading);const ul=document.createElement('ul');ul.className='detail-points';for(const point of points){const li=document.createElement('li');li.textContent=point;ul.append(li)}panel.append(ul)}
