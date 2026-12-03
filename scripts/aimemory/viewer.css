@@ -1,6 +1,14 @@
 * {
   box-sizing: border-box;
 }
+html,
+body {
+  scrollbar-width: none;
+}
+html::-webkit-scrollbar,
+body::-webkit-scrollbar {
+  display: none;
+}
 body {
   margin: 0;
   background: var(--bg);
@@ -1772,6 +1780,22 @@ summary:focus-visible {
   scrollbar-width: thin;
   scrollbar-color: var(--line-accent) transparent;
 }
+.library-list::-webkit-scrollbar {
+  width: 8px;
+}
+.library-list::-webkit-scrollbar-track {
+  background: transparent;
+}
+.library-list::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: var(--line-accent);
+  background-clip: padding-box;
+}
+.library-list::-webkit-scrollbar-thumb:hover {
+  background: var(--accent);
+  background-clip: padding-box;
+}
 .card-grid {
   grid-template-columns: minmax(0, 1fr);
   gap: 8px;
@@ -1804,6 +1828,29 @@ summary:focus-visible {
   aspect-ratio: 1 / 1;
   padding: 16px;
   gap: 0;
+}
+#card-grid .knowledge-card-open {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+}
+#card-grid .knowledge-card-open:hover {
+  background: transparent;
+}
+#card-grid .knowledge-card-open:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }
 #card-grid .card-title {
   font-size: 16px;
@@ -1863,20 +1910,50 @@ summary:focus-visible {
 }
 #card-grid .card-open-hint {
   display: flex;
+  flex: 1 1 auto;
   align-items: center;
-  justify-content: space-between;
-  margin-top: auto;
-  padding-top: 12px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  overflow: hidden;
   color: var(--accent);
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+#card-grid .card-open-hint:hover {
+  background: transparent;
+  color: var(--green-strong);
+}
+#card-grid .card-footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin-top: auto;
+  padding-top: 10px;
+}
+#card-grid .card-read-control {
+  flex: 0 0 auto;
+}
+#card-grid .card-read-control .read-toggle {
+  padding: 4px 8px;
+  border-radius: 540px;
+  font-size: 10px;
+}
+#card-grid .card-read-control .read-toggle:hover {
+  border-color: var(--accent);
 }
 #card-grid .card-open-hint::after {
   content: "→";
   font-size: 16px;
   transition: transform 180ms ease;
 }
-#card-grid .knowledge-card:hover .card-open-hint::after {
+#card-grid .card-open-hint:hover::after {
   transform: translateX(4px);
 }
 #card-grid .knowledge-card:hover {
