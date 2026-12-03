@@ -81,9 +81,10 @@ def generate(root, snapshot, ids, focus, *, check_read=True):
     with state_store.locked(root):
         cards = selected_cards(snapshot, ids, state_store.load(root),
                                require_read=check_read and isinstance(ids, list) and len(ids) > 1)
-    prompt = '''根据下方 JSON 中的卡片及归档文字，写一份可直接用于研究、选型或实施的中文专业文档。
-用一个一级标题和分节 Markdown，直接输出正文。开头给核心结论，按要解决的问题组织正文，删除与摘要重复的信息。
-选型写统一口径下的原值、单位和成立条件。原理写机制、数据流和可核对的示例。验证写版本、命令、验收条件和实际结果。仅保留适合本主题的章节，必要时用表格、公式或代码块。
+    prompt = '''根据下方 JSON 中的卡片及归档文字，写一份可直接用于研究、选型或实施的中文专业长文。
+用一个一级标题和分节 Markdown，直接输出正文。标题直指主题，去掉没有区分作用的“技术笔记”等标签词。采用 Medium 式的阅读节奏：简洁导语、清楚的小节、短段落，以及与论述相邻的图表；避免把正文拆成密集卡片或连续清单。开头给核心结论，按要解决的问题组织正文，删除与摘要重复的信息。
+每篇都要有一张有材料依据的 Markdown 表格和一个 Mermaid `flowchart TD` 单线结构图（3–6 个节点），概括核心机制、比较维度或从证据到结论的路径。表格和图只整理下方素材，不添加无依据的事实。若素材含有能帮助理解的真实 HTTPS 图片 URL，可用 Markdown 图片语法插入并写简短图注；不得编造图片 URL。
+选型写统一口径下的原值、单位和成立条件。原理写机制、数据流和可核对的示例。验证写版本、命令、验收条件和实际结果。仅保留适合本主题的章节，必要时用公式或代码块。
 用准确、直接、信息密集的肯定句陈述事实。区分公开规格、作者报告、实测、推导与建议。保留改变结论的版本、数字、配置和依赖，关键论断就近引用已知 URL 或文件位置。
 去掉防御式表达、免责声明、泛化提醒、重复限定和机械的正反说明。用具体的样本、版本、触发条件和实际影响表达证据范围。例如将「不能据此推断普遍兼容」改为「已验证环境为 ROCm 6.4、单卡 gfx1201，覆盖 FP16 推理」。这个例子仅说明写法，禁止将例中事实带进正文。
 关键数据缺失时，仅在会改变判断的位置写明待验证项目和验证方法。删除「需要谨慎」「不代表」「不能推广」等独立的套话。成稿前逐段删除无新增信息的限定和复述。
@@ -191,6 +192,13 @@ def title_of(markdown, fallback):
     return (heading[1].strip() if heading else fallback)[:160]
 
 
+def note_title_of(markdown, fallback):
+    title = title_of(markdown, fallback)
+    cleaned = re.sub(r'^技术笔记\s*[:：·—-]?\s*', '', title)
+    cleaned = re.sub(r'\s*[:：·—-]?\s*技术笔记$', '', cleaned).strip()
+    return (cleaned or title)[:160]
+
+
 def enqueue(root, snapshot, payload):
     if not isinstance(payload, dict) or set(payload) != {'id', 'card_ids', 'focus'}:
         raise NoteError('请提供来源卡片和关注点。')
@@ -255,7 +263,7 @@ def save(root, snapshot, payload, *, draft=False):
             raise NoteError('排队的来源卡片已改变。', 409)
         updated = now()
         note = {'id': note_id, 'version': version + 1,
-                'status': status, 'title': title_of(markdown, markdown.splitlines()[0]),
+                'status': status, 'title': note_title_of(markdown, markdown.splitlines()[0]),
                 'markdown': markdown, 'sources': sources,
                 'created_at': previous['created_at'] if previous else updated, 'updated_at': updated}
         if previous and 'focus' in previous:
