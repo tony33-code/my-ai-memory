@@ -13,6 +13,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from aimemory.reader import Snapshot, SnapshotUnavailable, status
+from aimemory.common import json_read, json_write
 from aimemory import notes, reading_state, state_manager, state_store
 
 
@@ -37,7 +38,7 @@ def visible_data(root, snapshot):
     return {**snapshot.data, 'cards': cards, 'topic_summaries': topic_summaries,
             'nodes': nodes, 'edges': edges,
             'lifecycle_event_ids': snapshot.lifecycle_event_ids,
-            'read_only': True, 'notes_available': True, 'snapshot_id': snapshot.id}
+            'read_only': True, 'notes_available': True, 'todos_available': True, 'snapshot_id': snapshot.id}
 
 
 def reader_trash(root, snapshot):
@@ -95,6 +96,8 @@ def make_server(root, port=8763):
     root = Path(root).resolve()
     serve_access = tailscale_access(root)
     note_generation = Lock()
+    todo_lock = Lock()
+    todo_path = root / 'storage/runtime/reader-todos.json'
 
     class ReaderHandler(BaseHTTPRequestHandler):
         server_version = 'MyAIMemoryReader/1.0'
@@ -130,8 +133,74 @@ def make_server(root, port=8763):
             self.send(403, {'error': 'Local access or an authorized Tailscale Serve identity is required'})
             return False
 
+        def todos(self):
+            payload = None
+            if self.command == 'POST':
+                if self.headers.get_content_type() != 'application/json':
+                    self.send(415, {'error': '待办请求必须使用 JSON。'})
+                    return
+                length = int(self.headers.get('Content-Length', '0'))
+                if not 0 < length <= 8192:
+                    self.send(413, {'error': '待办请求为空或太大。'})
+                    return
+                payload = json.loads(self.rfile.read(length))
+                if not isinstance(payload, dict):
+                    raise ValueError('Invalid todo request')
+
+            card_todo = None
+            if payload is not None and set(payload) in ({'card_id'}, {'card_id', 'note'}):
+                card_id = payload['card_id']
+                if not isinstance(card_id, str):
+                    raise ValueError('Invalid card id')
+                note = payload.get('note', '')
+                if not isinstance(note, str) or len(note) > 1000:
+                    raise ValueError('待办备注不能超过 1000 个字。')
+                try:
+                    card = Snapshot(root).card(card_id)
+                except KeyError:
+                    self.send(404, {'error': '这张知识卡片当前不可用。'})
+                    return
+                title = re.search(r'(?m)^#\s+(.+)$', card['text'])
+                card_todo = {'card_id': card_id,
+                             'title': (title.group(1).strip() if title else Path(card['path']).stem)[:300],
+                             'note': note.strip()}
+
+            with todo_lock:
+                try:
+                    items = json_read(todo_path)
+                except FileNotFoundError:
+                    items = []
+                if payload is not None:
+                    if set(payload) == {'title'}:
+                        title = payload['title']
+                        if not isinstance(title, str) or not 1 <= len(title.strip()) <= 300:
+                            self.send(400, {'error': '请输入 1 到 300 字的待办内容。'})
+                            return
+                        items.append({'id': uuid.uuid4().hex, 'title': title.strip(), 'done': False})
+                    elif card_todo is not None:
+                        if not any(item.get('card_id') == card_todo['card_id'] for item in items):
+                            items.append({'id': uuid.uuid4().hex, **card_todo, 'done': False})
+                    elif set(payload) in ({'id'}, {'id', 'done'}):
+                        item = next((item for item in items if item['id'] == payload['id']), None)
+                        if item is None:
+                            self.send(404, {'error': '这条待办已不存在。'})
+                            return
+                        if 'done' not in payload:
+                            items.remove(item)
+                        elif isinstance(payload['done'], bool):
+                            item['done'] = payload['done']
+                        else:
+                            raise ValueError('Invalid todo status')
+                    else:
+                        raise ValueError('Invalid todo request')
+                    json_write(todo_path, items)
+            self.send(200, {'items': items})
+
         def dispatch(self):
             parsed = urlsplit(self.path)
+            if parsed.path == '/api/v1/todos' and self.command in ('GET', 'POST'):
+                self.todos()
+                return
             if self.command == 'GET' and parsed.path == '/api/v1/state':
                 self.send(200, state_manager.overview(root, consumer=True))
                 return

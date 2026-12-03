@@ -39,6 +39,11 @@
     </nav>
   </header>
 
+  <button id="todos-open" class="todo-fab" type="button" popovertarget="todos-view" aria-controls="todos-view" aria-expanded="false" hidden>
+    <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h11M9 12h11M9 18h11"/><path d="m3 6 1 1 2-2M3 12l1 1 2-2M3 18l1 1 2-2"/></svg>
+    <span>待办</span>
+  </button>
+
   <div id="delete-progress-banner" class="delete-progress-banner" role="status" hidden><div class="delete-progress-content"><span id="delete-progress-summary"></span><ul id="delete-queue-list" class="delete-queue-list" hidden></ul></div><button id="delete-progress-open" type="button">查看队列</button></div>
   <div id="reading-feedback" class="reading-feedback" role="status" aria-live="polite" hidden></div>
 
@@ -104,6 +109,49 @@
     </section>
     <article id="notes-detail" class="notes-reading" aria-label="笔记内容" hidden></article>
   </main>
+
+  <section id="todos-view" class="todos-layout" popover role="region" aria-labelledby="todos-heading">
+    <div class="todos-heading">
+      <h2 id="todos-heading">我的待办</h2>
+      <button class="dialog-button" type="button" popovertarget="todos-view" popovertargetaction="hide">收起</button>
+    </div>
+    <p id="todo-status" class="muted" role="status"></p>
+    <section class="todo-card" aria-labelledby="todo-pending-heading">
+      <h3 id="todo-pending-heading">待完成</h3>
+      <ul id="todo-pending" class="todo-list"></ul>
+      <p id="todo-empty" class="muted" hidden>还没有待办。可从知识卡片详情中添加。</p>
+    </section>
+    <section id="todo-completed-section" class="todo-card" aria-labelledby="todo-completed-heading" hidden>
+      <h3 id="todo-completed-heading">已完成</h3>
+      <ul id="todo-completed" class="todo-list"></ul>
+    </section>
+    <template id="todo-row">
+      <li class="todo-row">
+        <div class="todo-row-main">
+          <label class="todo-check"><input type="checkbox"></label>
+          <div class="todo-row-content">
+            <div class="todo-item-title"></div>
+            <p class="todo-note" hidden></p>
+          </div>
+        </div>
+        <button class="dialog-button" type="button">删除</button>
+      </li>
+    </template>
+  </section>
+
+  <dialog id="todo-note-dialog" class="todo-note-dialog" aria-labelledby="todo-note-heading">
+    <form id="todo-note-form">
+      <h2 id="todo-note-heading">加入待办</h2>
+      <p id="todo-note-card-title" class="todo-note-card-title"></p>
+      <label for="todo-note">备注（可选）</label>
+      <textarea id="todo-note" rows="4" maxlength="1000" placeholder="补充要做的内容、目标或提醒"></textarea>
+      <p id="todo-note-status" class="todo-note-status" role="status" aria-live="polite"></p>
+      <div class="todo-note-actions">
+        <button id="todo-note-cancel" class="dialog-button" type="button">取消</button>
+        <button id="todo-note-save" class="todo-add" type="submit">加入待办</button>
+      </div>
+    </form>
+  </dialog>
 
   <dialog id="notes-dialog" class="notes-dialog" aria-labelledby="notes-title">
     <div class="notes-heading"><h2 id="notes-title">详细笔记</h2><button id="notes-close" class="dialog-button" type="button">关闭</button></div>
@@ -316,6 +364,120 @@
     function placeGraphExplorerBar(inHeader){const parent=inHeader?headerToolbar:graphWorkspace;if(graphExplorerBar.parentElement===parent)return;if(inHeader)parent.append(graphExplorerBar);else parent.prepend(graphExplorerBar)}
     const readOnly=data.read_only===true;
     const notesAvailable=data.notes_available===true;
+    const todosAvailable=data.todos_available===true;
+    const todosView=document.querySelector('#todos-view'),todosButton=document.querySelector('#todos-open');
+    const todoStatus=document.querySelector('#todo-status'),todoNoteDialog=document.querySelector('#todo-note-dialog');
+    const todoNote=document.querySelector('#todo-note'),todoNoteStatus=document.querySelector('#todo-note-status');
+    const todoNoteTitle=document.querySelector('#todo-note-card-title'),todoNoteSave=document.querySelector('#todo-note-save');
+    let pendingTodoCard=null;
+    todosButton.hidden=!todosAvailable;
+    let todoBusy=false,todosLoaded=false,todoItems=[];
+    todosView.addEventListener('toggle',event=>{
+      const open=event.newState==='open';
+      todosButton.classList.toggle('active',open);
+      todosButton.setAttribute('aria-expanded',String(open));
+      if(open)void loadTodos();
+    });
+    async function loadTodos(change){
+      if(todoBusy)return false;
+      todoBusy=true;
+      todoStatus.textContent=change?'正在保存…':'正在读取…';
+      try{
+        const options=change?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(change)}:{};
+        const response=await fetch('/api/v1/todos',options),result=await response.json();
+        if(!response.ok)throw new Error(result.error||'待办请求失败');
+        renderTodos(result.items,change?.id);
+        todoStatus.textContent=change?'已保存。':'';
+        return true;
+      }catch(error){
+        todoStatus.textContent=(change?'保存失败：':'读取失败：')+error.message;
+        return false;
+      }finally{
+        todoBusy=false;
+        todosLoaded=true;
+        syncCardTodoButton();
+      }
+    }
+    function renderTodos(items,changedId){
+      todoItems=items;
+      const pending=document.querySelector('#todo-pending'),completed=document.querySelector('#todo-completed');
+      const rowTemplate=document.querySelector('#todo-row');
+      pending.replaceChildren();completed.replaceChildren();
+      let changedControl;
+      for(const item of items){
+        const row=rowTemplate.content.cloneNode(true),check=row.querySelector('input'),title=row.querySelector('.todo-item-title'),note=row.querySelector('.todo-note'),remove=row.querySelector('.todo-row > button');
+        check.checked=item.done;
+        check.setAttribute('aria-label',(item.done?'重新打开':'完成')+'：'+item.title);
+        note.textContent=item.note||'';
+        note.hidden=!note.textContent;
+        const card=item.card_id&&cardsById.get(item.card_id);
+        if(card){
+          const link=document.createElement('button');
+          link.type='button';link.className='todo-card-link';link.textContent=item.title;
+          link.setAttribute('aria-label','打开知识卡片：'+item.title);
+          link.addEventListener('click',()=>{todosView.hidePopover();openLibraryCard(card)});
+          title.append(link);
+        }else title.textContent=item.title;
+        row.querySelector('.todo-row').classList.toggle('is-done',item.done);
+        remove.setAttribute('aria-label','删除 '+item.title);
+        check.addEventListener('change',()=>{
+          const done=check.checked;
+          check.checked=item.done;
+          void loadTodos({id:item.id,done});
+        });
+        remove.addEventListener('click',()=>{
+          if(!todoBusy&&window.confirm('删除这条待办？'))void loadTodos({id:item.id});
+        });
+        (item.done?completed:pending).append(row);
+        if(item.id===changedId)changedControl=check;
+      }
+      const empty=document.querySelector('#todo-empty');
+      empty.hidden=pending.childElementCount>0;
+      empty.textContent=completed.childElementCount?'目前没有待完成的待办。':'还没有待办。可从知识卡片详情中添加。';
+      document.querySelector('#todo-completed-section').hidden=completed.childElementCount===0;
+      if(changedId&&todosView.matches(':popover-open'))changedControl?.focus();
+      syncCardTodoButton();
+    }
+    function syncCardTodoButton(){
+      const button=document.querySelector('#card-detail .todo-card-action');
+      if(!button||!selectedCard)return;
+      const added=todoItems.some(item=>item.card_id===selectedCard.id);
+      button.textContent=added?'查看待办':'加入待办';
+      button.disabled=!todosLoaded||todoBusy;
+      button.setAttribute('aria-label',added?'查看已加入待办的知识卡片':'将知识卡片加入待办');
+    }
+    function makeCardTodoButton(card){
+      const button=document.createElement('button');
+      button.type='button';button.className='todo-card-action';
+      button.addEventListener('click',async()=>{
+        if(todoItems.some(item=>item.card_id===card.id)){todosView.showPopover();return}
+        pendingTodoCard=card;
+        todoNoteTitle.textContent=titleOf(card);
+        todoNote.value='';
+        todoNoteStatus.textContent='';
+        todoNoteSave.disabled=false;
+        todoNoteDialog.showModal();
+        todoNote.focus();
+      });
+      return button;
+    }
+    document.querySelector('#todo-note-cancel').addEventListener('click',()=>todoNoteDialog.close());
+    todoNoteDialog.addEventListener('close',()=>{pendingTodoCard=null});
+    todoNoteDialog.addEventListener('cancel',event=>{if(todoBusy)event.preventDefault()});
+    document.querySelector('#todo-note-form').addEventListener('submit',async event=>{
+      event.preventDefault();
+      if(!pendingTodoCard||todoBusy)return;
+      todoNoteSave.disabled=true;
+      todoNoteStatus.textContent='正在保存…';
+      if(await loadTodos({card_id:pendingTodoCard.id,note:todoNote.value.trim()})){
+        todoNoteDialog.close();
+        pendingTodoCard=null;
+        todosView.showPopover();
+      }else{
+        todoNoteStatus.textContent=todoStatus.textContent;
+        todoNoteSave.disabled=false;
+      }
+    });
     const managementApiAvailable=!readOnly&&data.management_api_available===true;
     const consumerRequestsAvailable=readOnly;
     const noteSelection=new Set(),cardsById=new Map(data.cards.map(card=>[card.id,card]));
@@ -893,7 +1055,7 @@
     function renderDetailContent(card){
       const panel=document.querySelector('#card-detail'),layout=document.querySelector('#library-view');if(!layout.classList.contains('has-detail'))prepareDetailGrid(layout);if(panel.dataset.cardPath!==card.path){panel.scrollTop=0;panel.dataset.cardPath=card.path}panel.replaceChildren();panel.hidden=false;panel.setAttribute('aria-hidden','false');panel.classList.remove('is-closing','is-switching');layout.classList.add('has-detail');if(!panel.classList.contains('is-visible'))requestAnimationFrame(()=>requestAnimationFrame(()=>{if(!panel.hidden&&panel.dataset.cardPath===card.path)panel.classList.add('is-visible')}));
       const progress=document.createElement('div');progress.className='reading-progress';progress.setAttribute('role','progressbar');progress.setAttribute('aria-label','本卡片阅读进度');progress.setAttribute('aria-valuemin','0');progress.setAttribute('aria-valuemax','100');progress.setAttribute('aria-valuenow','0');progress.append(document.createElement('span'));panel.append(progress);const meta=metaOf(card),header=document.createElement('div');header.className='detail-header';const title=document.createElement('h2');title.textContent=titleOf(card);header.append(title);
-      const actions=document.createElement('div');actions.className='detail-actions';const listReturn=document.createElement('button');listReturn.type='button';listReturn.className='return-button mobile-list-return';listReturn.textContent='返回列表';listReturn.onclick=()=>{selectedCard=null;renderLibrary();document.querySelector('.library-list').scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})};actions.append(listReturn,makeReadToggle(card,true));const open=document.createElement('a');open.href=(readOnly||managementApiAvailable)?`/source/${card.path.split('/').map(encodeURIComponent).join('/')}`:`../../${card.path.split('/').map(encodeURIComponent).join('/')}`;open.textContent='打开 Markdown';open.target='_blank';open.rel='noopener noreferrer';open.className='file-link';actions.append(open);if(notesAvailable)actions.append(noteButton('生成详细笔记',()=>showNoteWorkspace([card])));if(!readOnly||consumerRequestsAvailable)actions.append(makeDeleteButton(card));const closeDetail=document.createElement('button');closeDetail.type='button';closeDetail.className='detail-close';closeDetail.textContent='关闭详情';closeDetail.setAttribute('aria-label','关闭知识卡片详情');closeDetail.addEventListener('click',()=>{selectedCard=null;renderLibrary()});actions.append(closeDetail);header.append(actions);panel.append(header);
+      const actions=document.createElement('div');actions.className='detail-actions';const listReturn=document.createElement('button');listReturn.type='button';listReturn.className='return-button mobile-list-return';listReturn.textContent='返回列表';listReturn.onclick=()=>{selectedCard=null;renderLibrary();document.querySelector('.library-list').scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})};actions.append(listReturn,makeReadToggle(card,true));const open=document.createElement('a');open.href=(readOnly||managementApiAvailable)?`/source/${card.path.split('/').map(encodeURIComponent).join('/')}`:`../../${card.path.split('/').map(encodeURIComponent).join('/')}`;open.textContent='打开 Markdown';open.target='_blank';open.rel='noopener noreferrer';open.className='file-link';actions.append(open);if(notesAvailable)actions.append(noteButton('生成详细笔记',()=>showNoteWorkspace([card])));if(todosAvailable)actions.append(makeCardTodoButton(card));if(!readOnly||consumerRequestsAvailable)actions.append(makeDeleteButton(card));const closeDetail=document.createElement('button');closeDetail.type='button';closeDetail.className='detail-close';closeDetail.textContent='关闭详情';closeDetail.setAttribute('aria-label','关闭知识卡片详情');closeDetail.addEventListener('click',()=>{selectedCard=null;renderLibrary()});actions.append(closeDetail);header.append(actions);panel.append(header);syncCardTodoButton();
       const badges=document.createElement('div');badges.className='badges';badges.append(makeBadge(categoryName(categoryOf(card)),'category'));if(subcategoryOf(card))badges.append(makeBadge(subcategoryOf(card),'subcategory'));badges.append(makeBadge(typeName(meta.type),'source'),makeBadge(meta.status==='processed'?'已入库':'待处理'),makeReadBadge(card));if(meta.created)badges.append(makeBadge(meta.created,'date'));panel.append(badges);
       const summary=document.createElement('p');summary.className='detail-summary';summary.textContent=meta.summary||'这张卡片还没有摘要。';panel.append(summary);
       const points=Array.isArray(meta.key_points)?meta.key_points:[];if(points.length){const heading=document.createElement('h3');heading.textContent='核心要点';panel.append(heading);const ul=document.createElement('ul');ul.className='detail-points';for(const point of points){const li=document.createElement('li');li.textContent=point;ul.append(li)}panel.append(ul)}
@@ -1113,6 +1275,7 @@
     document.querySelector('#card-detail').addEventListener('toggle',scheduleReadingProgress,true);
     window.addEventListener('scroll',scheduleReadingProgress,{passive:true});window.addEventListener('resize',scheduleReadingProgress);
     fillFilters();fillGraphControls();renderLibrary();renderTopicSummaries();renderGraphOverview();
+    if(todosAvailable)void loadTodos();
     loadReadingStates();setInterval(()=>loadReadingStates(),15000);window.addEventListener('focus',()=>loadReadingStates());
 
     window.addEventListener('pagehide',()=>{if(location.hash==='#trash'||location.hash==='#notes')return;try{if(!sessionStorage.getItem(routeRestoreKey))sessionStorage.setItem(routeRestoreKey,JSON.stringify({state:captureViewState(),history:viewHistory}))}catch{}});
