@@ -3,26 +3,47 @@ from . import state_store
 from .state_store import StateConflict, encoded, digest, valid_id, locked, validate, load
 
 
-def state(events, card_id):
-    row = state_store.projection(events, 'card', card_id, 'reading')
-    return {'card_id': card_id, 'is_read': row['value'] if row['has_history'] else False,
+def state_from_projection(row):
+    return {'card_id': row['object_id'], 'is_read': row['value'] if row['has_history'] else False,
             'version': row['version'], 'has_history': row['has_history'], 'conflict': False,
             'sync_pending': row['sync_pending'], 'heads': [row['event_id']] if row['event_id'] else [],
             'updated_at': row['operation_at']}
 
 
-def get_states(root, card_ids):
+def state(events, card_id):
+    return state_from_projection(state_store.projection(events, 'card', card_id, 'reading'))
+
+
+def get_states(root, card_ids, *, check_lifecycle=False):
     with locked(root):
         events = load(root)
-        return {'schema_version': 2, 'states': [state(events, card_id) for card_id in sorted(set(card_ids))]}
+    by_card = {}
+    lifecycle = {}
+    for key, event in events.items():
+        object_type, object_id, field, _ = state_store.parts(event)
+        if object_type == 'card' and field == 'reading':
+            by_card.setdefault(object_id, {})[key] = event
+        elif check_lifecycle and object_type == 'card' and field == 'lifecycle':
+            lifecycle.setdefault(object_id, {})[key] = event
+    result = {'schema_version': 2}
+    active_ids = set(card_ids)
+    if check_lifecycle:
+        rows = [state_store.projection(group, 'card', card_id, 'lifecycle')
+                for card_id, group in lifecycle.items()]
+        result['lifecycle_event_ids'] = sorted(row['event_id'] for row in rows)
+        active_ids.difference_update(row['object_id'] for row in rows if row['value']['state'] != 'active')
+    result['states'] = [state(by_card.get(card_id, {}), card_id) for card_id in sorted(active_ids)]
+    return result
 
 
-def set_state(root, card_id, is_read, expected_version, request_id):
+def set_state(root, card_id, is_read, expected_version, request_id, *, require_active=False):
     import re
     if not isinstance(expected_version, str) or not re.fullmatch('[a-f0-9]{64}', expected_version):
         raise ValueError('Invalid context version')
-    state_store.record(root, 'card', card_id, 'reading', is_read, request_id, expected_version)
-    return get_states(root, [card_id])['states'][0]
+    row = state_store.record_with_projection(
+        root, 'card', card_id, 'reading', is_read, request_id, expected_version,
+        require_active=require_active)
+    return state_from_projection(row)
 
 
 def export_events(root):
@@ -43,11 +64,11 @@ def import_events(root, bundle):
 import json
 
 
-def http_request(handler, root, card_ids, send):
+def http_request(handler, root, card_ids, send, *, check_lifecycle=False):
     """Shared HTTP contract for producer viewer and independent reader."""
     try:
         if handler.command == 'GET':
-            send(200, get_states(root, card_ids))
+            send(200, get_states(root, card_ids, check_lifecycle=check_lifecycle))
             return
         if handler.headers.get_content_type() != 'application/json':
             send(415, {'error': 'JSON required'})
@@ -61,7 +82,9 @@ def http_request(handler, root, card_ids, send):
         if payload['card_id'] not in card_ids:
             send(404, {'error': 'Card is not available'})
             return
-        send(200, set_state(root, **payload))
+        send(200, set_state(root, **payload, require_active=check_lifecycle))
+    except KeyError:
+        send(404, {'error': 'Card is not available'})
     except StateConflict as error:
         send(409, {'error': str(error)})
     except (ValueError, TypeError, UnicodeError) as error:

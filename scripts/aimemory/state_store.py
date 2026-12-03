@@ -185,7 +185,9 @@ def load(root):
             if path.is_symlink() or path.stat().st_size > 100000:
                 raise ValueError('Invalid state event file')
             event = json.loads(path.read_text(encoding='utf-8'))
-            validate(event, path.stem)
+            # Validate the file before deduplicating it against the legacy directory.
+            if path.stem in events and event != events[path.stem]:
+                raise ValueError('State event integrity check failed')
             events[path.stem] = event
     check_set(events)
     return events
@@ -249,52 +251,62 @@ def device(root):
 
 
 def prepare(root, object_type, object_id, field, value, request_id, context_version=None, operation_at=None):
+    with locked(root):
+        return _prepare(root, load(root), object_type, object_id, field, value,
+                        request_id, context_version, operation_at)
+
+
+def _prepare(root, events, object_type, object_id, field, value, request_id,
+             context_version, operation_at=None):
     validate_value(object_type, object_id, field, value)
     if not isinstance(request_id, str) or not re.fullmatch('[a-f0-9]{32}', request_id):
         raise ValueError('Invalid request ID')
-    with locked(root):
-        events = load(root)
-        for key, event in events.items():
-            if event['request_id'] == request_id:
-                if parts(event) != (object_type, object_id, field, value):
-                    raise StateConflict('Request ID already used for another operation')
-                return key, event
-        reservation = Path(root) / 'storage/runtime/state-pending' / (request_id + '.json')
-        if reservation.exists():
-            event = json.loads(reservation.read_text(encoding='utf-8'))
-            validate(event, digest(event))
+    for key, event in events.items():
+        if event['request_id'] == request_id:
             if parts(event) != (object_type, object_id, field, value):
-                raise StateConflict('Request ID already reserved for another operation')
-            return digest(event), event
-        current = projection(events, object_type, object_id, field)
-        local = device(root)
-        sequence = local['sequence'] + 1
-        # Also advance past events already observed from the other device when its clock was ahead.
-        previous = max([local['last_operation_at']] + [e['operation_at'] for e in events.values() if e['schema_version'] == 2])
-        clock = operation_at or timestamp()
-        if not valid_time(clock):
-            raise ValueError('Invalid operation timestamp')
-        if operation_at is None and clock <= previous:
-            clock = (datetime.strptime(previous, '%Y-%m-%dT%H:%M:%S.%fZ') + timedelta(microseconds=1)).strftime('%Y-%m-%dT%H:%M:%S.%fZ')
-        local.update(sequence=sequence, last_operation_at=max(clock, local['last_operation_at']))
-        json_write(Path(root) / 'storage/runtime/state-device.json', local)
-        event = {'schema_version': 2, 'request_id': request_id, 'object_type': object_type,
-                 'object_id': object_id, 'field': field, 'value': value, 'device_id': local['device_id'],
-                 'device_sequence': sequence, 'operation_at': clock, 'committed_at': clock,
-                 'context_version': context_version or current['version']}
+                raise StateConflict('Request ID already used for another operation')
+            return key, event
+    reservation = Path(root) / 'storage/runtime/state-pending' / (request_id + '.json')
+    if reservation.exists():
+        event = json.loads(reservation.read_text(encoding='utf-8'))
         validate(event, digest(event))
-        json_write(reservation, event)
+        if parts(event) != (object_type, object_id, field, value):
+            raise StateConflict('Request ID already reserved for another operation')
         return digest(event), event
+    current = projection(events, object_type, object_id, field)
+    local = device(root)
+    sequence = local['sequence'] + 1
+    # Also advance past events already observed from the other device when its clock was ahead.
+    previous = max([local['last_operation_at']] + [e['operation_at'] for e in events.values() if e['schema_version'] == 2])
+    clock = operation_at or timestamp()
+    if not valid_time(clock):
+        raise ValueError('Invalid operation timestamp')
+    if operation_at is None and clock <= previous:
+        clock = (datetime.strptime(previous, '%Y-%m-%dT%H:%M:%S.%fZ') + timedelta(microseconds=1)).strftime('%Y-%m-%dT%H:%M:%S.%fZ')
+    local.update(sequence=sequence, last_operation_at=max(clock, local['last_operation_at']))
+    json_write(Path(root) / 'storage/runtime/state-device.json', local)
+    event = {'schema_version': 2, 'request_id': request_id, 'object_type': object_type,
+             'object_id': object_id, 'field': field, 'value': value, 'device_id': local['device_id'],
+             'device_sequence': sequence, 'operation_at': clock, 'committed_at': clock,
+             'context_version': context_version or current['version']}
+    validate(event, digest(event))
+    json_write(reservation, event)
+    return digest(event), event
+
+
+def _publish(root, events, key, event):
+    combined = events | {key: event}
+    check_set(combined)
+    store(root, {key: event})
+    (Path(root) / 'storage/runtime/state-pending' / (event['request_id'] + '.json')).unlink(missing_ok=True)
+    return combined
 
 
 def publish(root, event):
     key = digest(event)
     validate(event, key)
     with locked(root):
-        events = load(root)
-        check_set(events | {key: event})
-        store(root, {key: event})
-        (Path(root) / 'storage/runtime/state-pending' / (event['request_id'] + '.json')).unlink(missing_ok=True)
+        _publish(root, load(root), key, event)
     return key
 
 
@@ -302,6 +314,20 @@ def record(root, object_type, object_id, field, value, request_id, context_versi
     key, event = prepare(root, object_type, object_id, field, value, request_id, context_version)
     publish(root, event)
     return key
+
+
+def record_with_projection(root, object_type, object_id, field, value, request_id,
+                           context_version=None, *, require_active=False):
+    with locked(root):
+        events = load(root)
+        if require_active:
+            lifecycle = projection(events, 'card', object_id, 'lifecycle')['value']
+            if lifecycle and lifecycle['state'] != 'active':
+                raise KeyError(object_id)
+        key, event = _prepare(root, events, object_type, object_id, field, value,
+                              request_id, context_version)
+        events = _publish(root, events, key, event)
+        return projection(events, object_type, object_id, field)
 
 
 def export_events(root, include_receipts=False):

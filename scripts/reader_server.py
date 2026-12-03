@@ -17,7 +17,7 @@ from aimemory import notes, reading_state, state_manager, state_store
 
 
 def visible_data(root, snapshot):
-    blocked = state_manager.blocked_cards(root)
+    blocked = snapshot.blocked_cards
     cards = [card for card in snapshot.data['cards'] if card['id'] not in blocked]
     paths = {card['path'] for card in cards}
     topic_summaries = [
@@ -34,11 +34,9 @@ def visible_data(root, snapshot):
     edges = [edge for edge in snapshot.data['edges']
              if edge.get('card') in paths and edge.get('source') in visible_nodes
              and edge.get('target') in visible_nodes]
-    lifecycle_event_ids = sorted(row['event_id'] for row in state_store.business(root)
-                                 if row['object_type'] == 'card' and row['field'] == 'lifecycle')
     return {**snapshot.data, 'cards': cards, 'topic_summaries': topic_summaries,
             'nodes': nodes, 'edges': edges,
-            'lifecycle_event_ids': lifecycle_event_ids,
+            'lifecycle_event_ids': snapshot.lifecycle_event_ids,
             'read_only': True, 'notes_available': True, 'snapshot_id': snapshot.id}
 
 
@@ -146,15 +144,16 @@ def make_server(root, port=8763):
                 self.send(405, {'error': 'Reader exposes no management or shutdown operations'})
                 return
             path = unquote(parsed.path)
+            if path == '/api/v1/reading-state':
+                snapshot = Snapshot(root, check_lifecycle=False)
+                reading_state.http_request(self, root, {card['id'] for card in snapshot.data['cards']},
+                                           self.send, check_lifecycle=True)
+                return
             snapshot = Snapshot(root)
             if self.command == 'GET' and path in ('/', '/index.html'):
                 from aimemory.graph import render_graph
                 body = render_graph(visible_data(root, snapshot)).encode('utf-8')
                 self.send(200, body, 'text/html; charset=utf-8')
-                return
-            if path == '/api/v1/reading-state':
-                active_cards = visible_data(root, snapshot)['cards']
-                reading_state.http_request(self, root, {c['id'] for c in active_cards}, self.send)
                 return
             if path == '/api/v1/notes' and self.command == 'GET':
                 self.send(200, {'notes': notes.list_notes(root, snapshot)})

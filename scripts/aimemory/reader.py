@@ -222,7 +222,7 @@ def prepare(root):
 
 
 class Snapshot:
-    def __init__(self, root):
+    def __init__(self, root, *, check_lifecycle=True):
         self.root = Path(root).resolve()
         try:
             pointer = json_read(self.root / 'storage/read-releases/active.json')
@@ -248,7 +248,8 @@ class Snapshot:
             for summary in summaries:
                 if file_sha256(self.file(summary['file'])) != summary['sha256']:
                     raise SnapshotUnavailable('Reader topic summary checksum mismatch: ' + summary['path'])
-            self.check_current()
+            if check_lifecycle:
+                self.check_current()
         except SnapshotUnavailable:
             raise
         except (OSError, ValueError, KeyError, TypeError) as error:
@@ -262,11 +263,17 @@ class Snapshot:
         return path
 
     def check_current(self):
-        from .state_manager import blocked_cards
+        from . import state_store
         try:
             # Browsing uses its immutable checked snapshot while production edits
             # working files; lifecycle events mask deleted cards as soon as they arrive.
-            return blocked_cards(self.root)
+            rows = state_store.business(self.root)
+            lifecycle = [row for row in rows
+                         if row['object_type'] == 'card' and row['field'] == 'lifecycle']
+            self.lifecycle_event_ids = sorted(row['event_id'] for row in lifecycle)
+            self.blocked_cards = {row['object_id']: row for row in lifecycle
+                                  if row['value']['state'] != 'active'}
+            return self.blocked_cards
         except (OSError, ValueError) as error:
             raise SnapshotUnavailable('Lifecycle state is unavailable') from error
 

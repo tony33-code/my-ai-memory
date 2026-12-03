@@ -163,31 +163,67 @@
     const byPath=new Map(data.cards.map(card=>[card.path,card]));
     const readStorageKey='my-ai-memory:read-cards:v1';
     let readingStates=new Map(),readingReady=false,readingBusy=false,readingLoading=false;
+    let pendingReading=null,readingWriteVersion=0;
     const legacyReadPaths=(()=>{try{const stored=JSON.parse(localStorage.getItem(readStorageKey)||'[]');return Array.isArray(stored)?stored.filter(path=>byPath.has(path)):[]}catch{return []}})();
     const stateOf=card=>readingStates.get((typeof card==='string'?byPath.get(card):card)?.id);
     const legacyPending=card=>legacyReadPaths.includes(typeof card==='string'?card:card.path)&&!stateOf(card)?.has_history;
     const isRead=card=>stateOf(card)?.has_history?stateOf(card).is_read===true:legacyPending(card);
+    const pendingReadFor=card=>pendingReading?.id===card.id?pendingReading:null;
     const readLabel=card=>legacyPending(card)?'已读（本机旧记录）':!readingReady?'状态不可用':stateOf(card)?.sync_pending?'同步待完成':isRead(card)?'已读':'未读';
     const matchesRead=(card,filter)=>!filter||(filter==='read'?isRead(card):readingReady&&stateOf(card)?.is_read===false&&!legacyPending(card));
     let readingFeedbackTimer;
     function setReadingConnection(connected){const indicator=document.querySelector('#reading-status'),label=connected?'阅读状态已连接':'阅读状态不可用';indicator.dataset.state=connected?'connected':'disconnected';indicator.setAttribute('aria-label',label);indicator.title=label}
     function showReadingFeedback(message){const feedback=document.querySelector('#reading-feedback');feedback.textContent=message;feedback.hidden=false;clearTimeout(readingFeedbackTimer);readingFeedbackTimer=setTimeout(()=>{feedback.hidden=true},6000)}
-    function refreshReadingViews(preferredPath=selectedCard?.path,preserveDetail=false){const list=document.querySelector('.library-list'),panel=document.querySelector('#card-detail'),topicPanel=document.querySelector('#topic-summary-detail'),graph=document.querySelector('#graph-view'),scroll={window:window.scrollY,list:list.scrollTop,detail:panel.scrollTop,topic:topicPanel.scrollTop,graph:graph.scrollTop};renderLibraryPreservingAnchor(preferredPath,preserveDetail);renderGraphOverview();if(graphMode==='local'&&graphCardPath)drawLocalGraph();list.scrollTop=scroll.list;panel.scrollTop=scroll.detail;topicPanel.scrollTop=scroll.topic;graph.scrollTop=scroll.graph;window.scrollTo(0,scroll.window)}
+    function refreshReadingViews(preferredPath=selectedCard?.path,preserveDetail=false){const list=document.querySelector('.library-list'),panel=document.querySelector('#card-detail'),topicPanel=document.querySelector('#topic-summary-detail'),graph=document.querySelector('#graph-view'),scroll={window:window.scrollY,list:list.scrollTop,detail:panel.scrollTop,topic:topicPanel.scrollTop,graph:graph.scrollTop};renderLibraryPreservingAnchor(preferredPath,preserveDetail);if(!graph.hidden){renderGraphOverview();if(graphMode==='local'&&graphCardPath)drawLocalGraph()}list.scrollTop=scroll.list;panel.scrollTop=scroll.detail;topicPanel.scrollTop=scroll.topic;graph.scrollTop=scroll.graph;window.scrollTo(0,scroll.window)}
     async function loadReadingStates(preserveDetail=false,preferredPath=selectedCard?.path){
-      if(readingLoading)return;readingLoading=true;
-      try{const response=await fetch('/api/v1/reading-state',{cache:'no-store',signal:AbortSignal.timeout(10000)});const result=await response.json();if(!response.ok)throw Error(result.error||'读取失败');
-        const changed=!readingReady||JSON.stringify([...readingStates.values()])!==JSON.stringify(result.states);readingStates=new Map(result.states.map(state=>[state.card_id,state]));readingReady=true;
-        setReadingConnection(true);if(changed)refreshReadingViews(preferredPath,preserveDetail);if(pendingScrollRestore){const state=pendingScrollRestore;pendingScrollRestore=null;requestAnimationFrame(()=>restoreScrollState(state))}
-      }catch(error){readingReady=false;setReadingConnection(false);refreshReadingViews(preferredPath,preserveDetail)}
-      finally{readingLoading=false}
+      if(readingLoading||readingBusy)return;
+      readingLoading=true;
+      const version=readingWriteVersion;
+      try{
+        const response=await fetch('/api/v1/reading-state',{cache:'no-store',signal:AbortSignal.timeout(10000)});
+        const result=await response.json();
+        if(version!==readingWriteVersion)return;
+        if(!response.ok)throw Error(result.error||'读取失败');
+        const changed=!readingReady||JSON.stringify([...readingStates.values()])!==JSON.stringify(result.states);
+        readingStates=new Map(result.states.map(state=>[state.card_id,state]));
+        readingReady=true;
+        setReadingConnection(true);
+        if(changed)refreshReadingViews(preferredPath,preserveDetail);
+        if(pendingScrollRestore){const state=pendingScrollRestore;pendingScrollRestore=null;requestAnimationFrame(()=>restoreScrollState(state))}
+        if(Array.isArray(result.lifecycle_event_ids))await applyLifecycleEventIds(result.lifecycle_event_ids);
+      }catch(error){
+        if(version!==readingWriteVersion)return;
+        readingReady=false;setReadingConnection(false);refreshReadingViews(preferredPath,preserveDetail);
+      }finally{readingLoading=false}
     }
     async function writeReadingState(card,value,preserveDetail=false){
-      if(!readingReady||readingBusy||!stateOf(card)||stateOf(card).sync_pending)return;
-      readingBusy=true;refreshReadingViews(card.path,preserveDetail);
-      try{const response=await fetch('/api/v1/reading-state',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({card_id:card.id,is_read:value,expected_version:stateOf(card).version,request_id:crypto.randomUUID().replaceAll('-','')}),signal:AbortSignal.timeout(10000)});
-        const result=await response.json();if(!response.ok)throw Error(result.error||'保存失败');readingStates.set(card.id,result);setReadingConnection(true);return true;
-      }catch(error){await loadReadingStates(preserveDetail,card.path);showReadingFeedback('阅读状态保存未确认，状态已刷新，请检查后重试。');return false}
-      finally{readingBusy=false;refreshReadingViews(card.path,preserveDetail)}
+      const previous=stateOf(card);
+      if(!readingReady||readingBusy||!previous||previous.sync_pending)return;
+      readingBusy=true;
+      readingWriteVersion++;
+      pendingReading={id:card.id,value};
+      refreshReadingControls(card);
+      let saved=false;
+      try{
+        const response=await fetch('/api/v1/reading-state',{
+          method:'POST',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({card_id:card.id,is_read:value,expected_version:previous.version,request_id:crypto.randomUUID().replaceAll('-','')}),
+          signal:AbortSignal.timeout(10000)
+        });
+        const result=await response.json();
+        if(!response.ok)throw Error(result.error||'保存失败');
+        readingStates.set(card.id,result);
+        setReadingConnection(true);
+        saved=true;
+      }catch{
+        showReadingFeedback('阅读状态保存未确认，正在重新读取。');
+      }finally{
+        readingBusy=false;
+        pendingReading=null;
+        refreshReadingControls(card);
+        if(saved&&document.querySelector('#read-filter').value)refreshReadingViews(card.path,preserveDetail);
+      }
+      if(!saved)loadReadingStates(preserveDetail,card.path);
     }
     const titleOf=card=>((card.text.match(/^#\s+(.+)$/m)||[])[1]||card.path.split('/').pop().replace(/\.md$/,''));
     const metaOf=card=>card.metadata||{};
@@ -665,7 +701,14 @@
     }
     async function submitTrashRestoreRequest(cardId){if(!consumerRequestsAvailable||activeTrashJob||!trashEntries.some(entry=>entry.card_id===cardId&&entry.operation==='trashed'))return;const banner=document.querySelector('#delete-progress-banner'),summary=document.querySelector('#delete-progress-summary'),status=document.querySelector('#trash-status');activeTrashJob=true;banner.hidden=false;summary.textContent='正在保存恢复请求…';status.textContent='正在提交恢复请求；原位置冲突时生产端会停止且不会覆盖';renderTrashList();try{const response=await fetch('/api/v1/delete-request',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({operation:'restore',card_id:cardId})}),result=await response.json();if(!response.ok)throw new Error(result.error||'请求失败');summary.textContent=result.message||'恢复请求已保存，等待生产端处理。';status.textContent=summary.textContent;const unexpected=await refreshLifecycleEventIds(result.event_id);await refreshTrash();if(unexpected)window.location.reload()}catch(error){summary.textContent='恢复请求未保存：'+error.message;status.textContent=summary.textContent;await refreshTrash()}finally{activeTrashJob=false;renderTrashList()}}
     async function refreshTrash(){const count=document.querySelector('#trash-count');if(consumerRequestsAvailable){try{const response=await fetch('/api/v1/trash',{cache:'no-store'}),payload=await response.json();if(!response.ok)throw new Error(payload.error||'请求失败');trashEntries=payload.entries||[];renderTrashList()}catch(error){trashEntries=[];renderTrashList();count.textContent='读取失败';document.querySelector('#trash-list').textContent='无法读取回收站：'+error.message}return}if(!managementApiAvailable){trashEntries=[];renderTrashList();count.textContent='';return}try{const response=await fetch('/api/trash',{cache:'no-store'}),payload=await response.json();if(!response.ok)throw new Error(payload.error||'请求失败（'+response.status+'）');trashEntries=payload.entries||[];renderTrashList()}catch(error){trashEntries=[];renderTrashList();count.textContent='读取失败';document.querySelector('#trash-list').textContent='无法读取回收站：'+error.message}}
-    async function pollLifecycle(){if(!consumerRequestsAvailable)return;try{const response=await fetch('/api/v1/state',{cache:'no-store'});if(!response.ok)return;const payload=await response.json(),current=(payload.business||[]).filter(row=>row.object_type==='card'&&row.field==='lifecycle').map(row=>row.event_id).sort(),loaded=[...(data.lifecycle_event_ids||[])].sort();if(current.join('\n')!==loaded.join('\n')){if(deleteSubmissionPending||activeTrashJob)return;window.location.reload();return}if(location.hash==='#trash')await refreshTrash()}catch{}}
+    async function applyLifecycleEventIds(current){
+      const loaded=[...(data.lifecycle_event_ids||[])].sort();
+      if(current.join('\n')!==loaded.join('\n')){
+        if(!deleteSubmissionPending&&!activeTrashJob&&!readingBusy)window.location.reload();
+        return;
+      }
+      if(location.hash==='#trash')await refreshTrash();
+    }
     function renderTrashList(){const list=document.querySelector('#trash-list'),count=document.querySelector('#trash-count'),pageLabel=document.querySelector('#trash-page-label'),prev=document.querySelector('#trash-prev'),next=document.querySelector('#trash-next'),empty=document.querySelector('#trash-empty');const query=document.querySelector('#trash-search').value.trim().toLowerCase(),pageSize=Number(document.querySelector('#trash-page-size').value)||20;const filtered=trashEntries.filter(entry=>[entry.title,entry.source_path].join(' ').toLowerCase().includes(query));const pageCount=Math.max(1,Math.ceil(filtered.length/pageSize));trashPage=Math.min(Math.max(1,trashPage),pageCount);const start=(trashPage-1)*pageSize;count.textContent=query?filtered.length+' / '+trashEntries.length+' 项':trashEntries.length+' 项';pageLabel.textContent=filtered.length?'第 '+trashPage+' / '+pageCount+' 页 · '+filtered.length+' 项':'';prev.disabled=trashPage<=1;next.disabled=trashPage>=pageCount;empty.hidden=false;empty.disabled=activeTrashJob||!(consumerRequestsAvailable?trashEntries.some(entry=>entry.operation==='trashed'):trashEntries.some(entry=>entry.status==='completed'));list.replaceChildren();if(!managementApiAvailable&&!consumerRequestsAvailable){const note=document.createElement('p');note.className='empty';note.textContent='当前服务未启用卡片管理。';list.append(note);empty.disabled=true;return}if(!filtered.length){const note=document.createElement('p');note.className='empty';note.textContent=trashEntries.length?'没有符合搜索条件的条目。':'回收站为空。';list.append(note);return}for(const entry of filtered.slice(start,start+pageSize)){const article=document.createElement('article'),title=document.createElement('h3'),path=document.createElement('p'),date=document.createElement('p'),state=document.createElement('p'),actions=document.createElement('div'),restore=document.createElement('button'),purge=document.createElement('button');article.className='trash-entry';title.textContent=entry.title||entry.source_path;path.textContent='原位置：'+entry.source_path;date.textContent='删除时间：'+(entry.deleted_at?new Date(entry.deleted_at).toLocaleString():'未知');state.textContent=consumerRequestsAvailable?(entry.operation==='restore_pending'?'恢复请求已提交，等待生产端处理':entry.operation==='purged'?'永久清理已提交，等待生产端自动处理':entry.status==='completed'?'生产端已执行删除':'等待生产端自动处理'):entry.restore_error||'';state.hidden=!state.textContent;actions.className='trash-entry-actions';restore.type='button';restore.className='trash-restore';restore.textContent='恢复';restore.hidden=consumerRequestsAvailable?entry.operation!=='trashed':false;restore.disabled=activeTrashJob||(consumerRequestsAvailable?entry.operation!=='trashed':!managementApiAvailable);restore.addEventListener('click',()=>consumerRequestsAvailable?submitTrashRestoreRequest(entry.card_id):submitTrashRestore(entry.id));purge.type='button';purge.textContent=entry.operation==='purged'?'永久清理处理中':'永久清理';purge.hidden=consumerRequestsAvailable?!['trashed','purged'].includes(entry.operation):entry.status!=='completed';purge.disabled=activeTrashJob||entry.operation==='purged'||entry.operation==='restore_pending';purge.addEventListener('click',()=>{if(purge.disabled)return;if(purge.dataset.armed!=='true'){purge.dataset.armed='true';purge.textContent='再次点击确认清理';return}submitTrashPurge(consumerRequestsAvailable?entry.card_id:entry.id,false)});actions.append(restore,purge);article.append(title,path,date,state,actions);list.append(article)}}
     async function submitTrashPurge(id,all){if(consumerRequestsAvailable){const entries=all?trashEntries.filter(entry=>entry.card_id&&entry.operation==='trashed'):trashEntries.filter(entry=>entry.card_id===id&&entry.operation==='trashed');if(!entries.length)return;const status=document.querySelector('#trash-status'),summary=document.querySelector('#delete-progress-summary'),banner=document.querySelector('#delete-progress-banner');activeTrashJob=true;banner.hidden=false;status.textContent='正在保存永久清理请求…';try{for(const entry of entries){const response=await fetch('/api/v1/delete-request',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({operation:'purge',card_id:entry.card_id})}),result=await response.json();if(!response.ok)throw new Error(result.error||'请求失败')}status.textContent='永久清理请求已保存，生产端收到后会自动执行。';summary.textContent=status.textContent;sessionStorage.setItem('my-ai-memory:trash-notice:v1',status.textContent);setTimeout(()=>window.location.reload(),500)}catch(error){status.textContent='清理请求未保存：'+error.message}finally{activeTrashJob=false;renderTrashList()}return}return}
     document.querySelector('#trash-open').addEventListener('click',navigateToTrash);
@@ -676,10 +719,47 @@
     document.querySelector('#trash-next').addEventListener('click',()=>{trashPage++;renderTrashList()});
     window.addEventListener('hashchange',applyPageRoute);
     document.querySelector('#trash-empty').addEventListener('click',event=>{const button=event.currentTarget;if(button.disabled)return;if(button.dataset.armed!=='true'){button.dataset.armed='true';button.textContent='再次点击确认清空';document.querySelector('#trash-status').textContent='将永久清理全部回收站条目';return}submitTrashPurge('',true)});
+    function updateReadToggle(button,card){
+      const state=stateOf(card),pending=pendingReadFor(card),read=pending?.value??isRead(card);
+      button.classList.toggle('is-read',read);
+      button.textContent=pending?'保存中…':read?'标为未读':'标为已读';
+      button.disabled=!readingReady||readingBusy||!state||state.sync_pending;
+      button.setAttribute('aria-pressed',String(read));
+      button.setAttribute('aria-busy',String(!!pending));
+    }
+    function updateReadBadge(badge,card){
+      const pending=pendingReadFor(card),read=pending?.value??isRead(card);
+      badge.textContent=pending?(read?'已读（保存中）':'未读（保存中）'):readLabel(card);
+      if(badge.classList.contains('badge')){
+        badge.classList.toggle('read',read);
+        badge.classList.toggle('unread',!read);
+      }
+    }
+    function makeReadBadge(card,graph=false){
+      const badge=document.createElement('span');
+      badge.className=graph?'graph-read-badge':'badge';
+      badge.dataset.readBadge=card.id;
+      updateReadBadge(badge,card);
+      return badge;
+    }
+    function refreshReadingControls(card){
+      for(const button of document.querySelectorAll('.read-toggle[data-read-card]')){
+        const target=cardsById.get(button.dataset.readCard);
+        if(target)updateReadToggle(button,target);
+      }
+      for(const badge of document.querySelectorAll('[data-read-badge]')){
+        if(badge.dataset.readBadge===card.id)updateReadBadge(badge,card);
+      }
+    }
     function makeReadToggle(card,preserveDetail=false){
-      const group=document.createElement('span'),state=stateOf(card);
-      const values=[!isRead(card)];
-      for(const value of values){const button=document.createElement('button');button.type='button';button.className=`read-toggle${isRead(card)?' is-read':''}`;button.textContent=(value?'标为已读':'标为未读');button.disabled=!readingReady||readingBusy||!state||state.sync_pending;button.setAttribute('aria-pressed',String(isRead(card)));button.onclick=()=>writeReadingState(card,value,preserveDetail);group.append(button)}return group;
+      const group=document.createElement('span'),button=document.createElement('button');
+      button.type='button';
+      button.className='read-toggle';
+      button.dataset.readCard=card.id;
+      button.onclick=()=>writeReadingState(card,!isRead(card),preserveDetail);
+      updateReadToggle(button,card);
+      group.append(button);
+      return group;
     }
     const revealedCardPaths=new Set();
     const cardRevealObserver=new IntersectionObserver(entries=>{for(const entry of entries){if(entry.isIntersecting){entry.target.classList.remove('reveal-pending');revealedCardPaths.add(entry.target.dataset.cardPath);cardRevealObserver.unobserve(entry.target)}}},{threshold:.06});
@@ -716,7 +796,7 @@
       for(const card of cards){
         const meta=metaOf(card),article=document.createElement('article'),button=document.createElement('div'),isRecentlyViewed=recentlyViewedCardPath===card.path&&selectedCard?.path!==card.path;article.className='knowledge-card'+(selectedCard?.path===card.path?' selected':'')+(isRecentlyViewed?' recently-viewed':'');article.dataset.cardPath=card.path;button.className='knowledge-card-open';button.setAttribute('role','button');button.tabIndex=0;button.setAttribute('aria-pressed',String(selectedCard?.path===card.path));if(!revealedCardPaths.has(card.path)&&!matchMedia('(prefers-reduced-motion:reduce)').matches){article.classList.add('reveal-pending');cardRevealObserver.observe(article)}
         const top=document.createElement('div');top.className='card-top';const title=document.createElement('h3');title.className='card-title';appendHighlightedText(title,titleOf(card),scopes.title?terms:[]);top.append(title);button.append(top);
-        const badges=document.createElement('div');badges.className='badges';badges.append(makeBadge(categoryName(categoryOf(card)),'category'));if(subcategoryOf(card))badges.append(makeBadge(subcategoryOf(card),'subcategory'));badges.append(makeBadge(typeName(meta.type),'source'),makeBadge(readLabel(card),isRead(card)?'read':'unread'));if(meta.created)badges.append(makeBadge(meta.created,'date'));button.append(badges);
+        const badges=document.createElement('div');badges.className='badges';badges.append(makeBadge(categoryName(categoryOf(card)),'category'));if(subcategoryOf(card))badges.append(makeBadge(subcategoryOf(card),'subcategory'));badges.append(makeBadge(typeName(meta.type),'source'),makeReadBadge(card));if(meta.created)badges.append(makeBadge(meta.created,'date'));button.append(badges);
         const summary=document.createElement('p');summary.className='card-summary';appendHighlightedText(summary,meta.summary||'尚未填写摘要。',scopes.summary?terms:[]);button.append(summary);
         const points=Array.isArray(meta.key_points)?meta.key_points:[];if(points.length){const ul=document.createElement('ul');ul.className='card-points';for(const point of points.slice(0,2)){const li=document.createElement('li');li.textContent=point;ul.append(li)}button.append(ul)}
         const hit=makeSearchHit(searchContext(card,terms,scopes),terms);if(hit)button.append(hit);
@@ -814,7 +894,7 @@
       const panel=document.querySelector('#card-detail'),layout=document.querySelector('#library-view');if(!layout.classList.contains('has-detail'))prepareDetailGrid(layout);if(panel.dataset.cardPath!==card.path){panel.scrollTop=0;panel.dataset.cardPath=card.path}panel.replaceChildren();panel.hidden=false;panel.setAttribute('aria-hidden','false');panel.classList.remove('is-closing','is-switching');layout.classList.add('has-detail');if(!panel.classList.contains('is-visible'))requestAnimationFrame(()=>requestAnimationFrame(()=>{if(!panel.hidden&&panel.dataset.cardPath===card.path)panel.classList.add('is-visible')}));
       const progress=document.createElement('div');progress.className='reading-progress';progress.setAttribute('role','progressbar');progress.setAttribute('aria-label','本卡片阅读进度');progress.setAttribute('aria-valuemin','0');progress.setAttribute('aria-valuemax','100');progress.setAttribute('aria-valuenow','0');progress.append(document.createElement('span'));panel.append(progress);const meta=metaOf(card),header=document.createElement('div');header.className='detail-header';const title=document.createElement('h2');title.textContent=titleOf(card);header.append(title);
       const actions=document.createElement('div');actions.className='detail-actions';const listReturn=document.createElement('button');listReturn.type='button';listReturn.className='return-button mobile-list-return';listReturn.textContent='返回列表';listReturn.onclick=()=>{selectedCard=null;renderLibrary();document.querySelector('.library-list').scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})};actions.append(listReturn,makeReadToggle(card,true));const open=document.createElement('a');open.href=(readOnly||managementApiAvailable)?`/source/${card.path.split('/').map(encodeURIComponent).join('/')}`:`../../${card.path.split('/').map(encodeURIComponent).join('/')}`;open.textContent='打开 Markdown';open.target='_blank';open.rel='noopener noreferrer';open.className='file-link';actions.append(open);if(notesAvailable)actions.append(noteButton('生成详细笔记',()=>showNoteWorkspace([card])));if(!readOnly||consumerRequestsAvailable)actions.append(makeDeleteButton(card));const closeDetail=document.createElement('button');closeDetail.type='button';closeDetail.className='detail-close';closeDetail.textContent='关闭详情';closeDetail.setAttribute('aria-label','关闭知识卡片详情');closeDetail.addEventListener('click',()=>{selectedCard=null;renderLibrary()});actions.append(closeDetail);header.append(actions);panel.append(header);
-      const badges=document.createElement('div');badges.className='badges';badges.append(makeBadge(categoryName(categoryOf(card)),'category'));if(subcategoryOf(card))badges.append(makeBadge(subcategoryOf(card),'subcategory'));badges.append(makeBadge(typeName(meta.type),'source'),makeBadge(meta.status==='processed'?'已入库':'待处理'),makeBadge(readLabel(card),isRead(card)?'read':'unread'));if(meta.created)badges.append(makeBadge(meta.created,'date'));panel.append(badges);
+      const badges=document.createElement('div');badges.className='badges';badges.append(makeBadge(categoryName(categoryOf(card)),'category'));if(subcategoryOf(card))badges.append(makeBadge(subcategoryOf(card),'subcategory'));badges.append(makeBadge(typeName(meta.type),'source'),makeBadge(meta.status==='processed'?'已入库':'待处理'),makeReadBadge(card));if(meta.created)badges.append(makeBadge(meta.created,'date'));panel.append(badges);
       const summary=document.createElement('p');summary.className='detail-summary';summary.textContent=meta.summary||'这张卡片还没有摘要。';panel.append(summary);
       const points=Array.isArray(meta.key_points)?meta.key_points:[];if(points.length){const heading=document.createElement('h3');heading.textContent='核心要点';panel.append(heading);const ul=document.createElement('ul');ul.className='detail-points';for(const point of points){const li=document.createElement('li');li.textContent=point;ul.append(li)}panel.append(ul)}
       const seenLinks=new Set();addLinkGroup(panel,'发现来源',meta.discovery_urls,seenLinks);addArchiveLink(panel,card);addLinkGroup(panel,'关联仓库',meta.repositories,seenLinks);
@@ -879,7 +959,7 @@
       if(!cards.length){const empty=document.createElement('div');empty.className='graph-empty';empty.textContent='没有符合搜索和分类条件的知识卡片。';graphOverview.append(empty)}
       for(const [key,groupCards] of [...groups].sort(([a],[b])=>compareCategories(a,b))){const section=document.createElement('section');section.className='graph-category-group';const head=document.createElement('div');head.className='graph-section-heading';const h=document.createElement('h3');h.textContent=categoryName(key);const count=document.createElement('span');count.textContent=`${groupCards.length} 张卡片`;head.append(h,count);section.append(head);
         const hasSubcategories=data.cards.some(card=>categoryOf(card)===key&&subcategoryOf(card));const subgroups=new Map();for(const card of groupCards){const sub=hasSubcategories?(subcategoryOf(card)||'未细分'):'__all__';if(!subgroups.has(sub))subgroups.set(sub,[]);subgroups.get(sub).push(card)}
-        for(const [sub,subCards] of [...subgroups].sort(([a],[b])=>a==='未细分'?1:b==='未细分'?-1:a.localeCompare(b,'zh-CN'))){const subgroup=document.createElement('div');if(sub!=='__all__'){subgroup.className='graph-subcategory-group';const subheading=document.createElement('h4');subheading.className='graph-subcategory-heading';subheading.textContent=`${sub} · ${subCards.length}`;subgroup.append(subheading)}const grid=document.createElement('div');grid.className='graph-card-grid';for(const card of subCards){const button=document.createElement('button');button.type='button';button.className='graph-card-button';const title=document.createElement('strong');appendHighlightedText(title,titleOf(card),scopes.title?terms:[]);const read=document.createElement('span');read.className='graph-read-badge';read.textContent=readLabel(card);const summary=document.createElement('span');summary.className='graph-card-summary';appendHighlightedText(summary,metaOf(card).summary||'暂无摘要',scopes.summary?terms:[]);const nodeCount=data.nodes.filter(node=>(node.cards||[]).includes(card.path)).length,edgeCount=data.edges.filter(edge=>edge.card===card.path).length;const stats=document.createElement('span');stats.className='graph-card-stats';stats.textContent=`${nodeCount} 个实体 · ${edgeCount} 条关系`;button.append(title,read,summary,stats);const hit=makeSearchHit(searchContext(card,terms,scopes),terms,'span');if(hit)button.append(hit);button.addEventListener('click',()=>selectGraphCard(card.path));grid.append(button)}subgroup.append(grid);section.append(subgroup)}graphOverview.append(section)}
+        for(const [sub,subCards] of [...subgroups].sort(([a],[b])=>a==='未细分'?1:b==='未细分'?-1:a.localeCompare(b,'zh-CN'))){const subgroup=document.createElement('div');if(sub!=='__all__'){subgroup.className='graph-subcategory-group';const subheading=document.createElement('h4');subheading.className='graph-subcategory-heading';subheading.textContent=`${sub} · ${subCards.length}`;subgroup.append(subheading)}const grid=document.createElement('div');grid.className='graph-card-grid';for(const card of subCards){const button=document.createElement('button');button.type='button';button.className='graph-card-button';const title=document.createElement('strong');appendHighlightedText(title,titleOf(card),scopes.title?terms:[]);const read=makeReadBadge(card,true);const summary=document.createElement('span');summary.className='graph-card-summary';appendHighlightedText(summary,metaOf(card).summary||'暂无摘要',scopes.summary?terms:[]);const nodeCount=data.nodes.filter(node=>(node.cards||[]).includes(card.path)).length,edgeCount=data.edges.filter(edge=>edge.card===card.path).length;const stats=document.createElement('span');stats.className='graph-card-stats';stats.textContent=`${nodeCount} 个实体 · ${edgeCount} 条关系`;button.append(title,read,summary,stats);const hit=makeSearchHit(searchContext(card,terms,scopes),terms,'span');if(hit)button.append(hit);button.addEventListener('click',()=>selectGraphCard(card.path));grid.append(button)}subgroup.append(grid);section.append(subgroup)}graphOverview.append(section)}
     }
     function cardGraph(card){
       const edges=data.edges.filter(edge=>edge.card===card.path);
@@ -1033,7 +1113,7 @@
     document.querySelector('#card-detail').addEventListener('toggle',scheduleReadingProgress,true);
     window.addEventListener('scroll',scheduleReadingProgress,{passive:true});window.addEventListener('resize',scheduleReadingProgress);
     fillFilters();fillGraphControls();renderLibrary();renderTopicSummaries();renderGraphOverview();
-    loadReadingStates();setInterval(loadReadingStates,15000);window.addEventListener('focus',()=>loadReadingStates());pollLifecycle();setInterval(pollLifecycle,15000);
+    loadReadingStates();setInterval(()=>loadReadingStates(),15000);window.addEventListener('focus',()=>loadReadingStates());
 
     window.addEventListener('pagehide',()=>{if(location.hash==='#trash'||location.hash==='#notes')return;try{if(!sessionStorage.getItem(routeRestoreKey))sessionStorage.setItem(routeRestoreKey,JSON.stringify({state:captureViewState(),history:viewHistory}))}catch{}});
     window.addEventListener('pageshow',event=>{if(event.persisted)try{sessionStorage.removeItem(routeRestoreKey)}catch{}});
