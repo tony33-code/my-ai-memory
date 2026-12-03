@@ -51,6 +51,14 @@ def reader_trash(root, snapshot):
     for card_id, row in lifecycle.items():
         value = row['value']
         applied = any(row['event_id'] in device_receipts for device_receipts in receipts.values())
+        if value['state'] == 'active':
+            if not applied and value.get('delete_id'):
+                entries.append({'id': value['delete_id'], 'card_id': card_id,
+                                'title': value.get('title') or Path(value['path']).stem,
+                                'source_path': value['path'], 'deleted_at': row['operation_at'],
+                                'status': 'pending', 'operation': 'restore_pending',
+                                'location': 'trash'})
+            continue
         if value['state'] == 'purged' and applied:
             continue
         if value['state'] not in ('trashed', 'purged'):
@@ -189,7 +197,7 @@ def make_server(root, port=8763):
                     raise ValueError('Delete request is empty or too large')
                 payload = json.loads(self.rfile.read(length))
                 if (not isinstance(payload, dict) or set(payload) != {'operation', 'card_id'} or
-                        payload['operation'] not in ('trash', 'purge') or
+                        payload['operation'] not in ('trash', 'restore', 'purge') or
                         not state_store.valid_id(payload['card_id'])):
                     raise ValueError('Invalid delete request')
                 with state_store.locked(root):
@@ -210,23 +218,42 @@ def make_server(root, port=8763):
                     value = {'state': 'trashed', 'path': card['path'], 'sha256': card['sha256'],
                              'delete_id': request_id,
                              'title': (title.group(1).strip() if title else Path(card['path']).stem)[:500]}
-                else:
+                elif payload['operation'] == 'purge':
                     if current['has_history'] and current['value']['state'] == 'purged':
                         applied = any(current['event_id'] in device_receipts
                                       for device_receipts in state_store.receipts(root).values())
                         self.send(200 if applied else 202,
                                   {'status': 'completed' if applied else 'pending',
                                    'card_id': payload['card_id'], 'request_id': current['event_id'],
+                                   'event_id': current['event_id'],
                                    'message': '该卡片已永久清理' if applied else '永久清理请求已提交，等待生产端自动处理'})
                         return
                     if not current['has_history'] or current['value']['state'] != 'trashed':
                         raise ValueError('卡片尚未进入回收站')
                     value = {**current['value'], 'state': 'purged'}
                     request_id = uuid.uuid4().hex
+                else:
+                    if (current['has_history'] and current['value']['state'] == 'active'
+                            and current['value'].get('delete_id')):
+                        applied = any(current['event_id'] in device_receipts
+                                      for device_receipts in state_store.receipts(root).values())
+                        self.send(200 if applied else 202,
+                                  {'status': 'completed' if applied else 'pending',
+                                   'card_id': payload['card_id'], 'request_id': current['event_id'],
+                                   'event_id': current['event_id'],
+                                   'message': '恢复已执行' if applied else '恢复请求已提交，等待生产端自动处理'})
+                        return
+                    if not current['has_history'] or current['value']['state'] != 'trashed':
+                        raise ValueError('卡片尚未进入回收站')
+                    value = {**current['value'], 'state': 'active'}
+                    request_id = uuid.uuid4().hex
                 event_id = state_store.record(root, 'card', payload['card_id'], 'lifecycle', value, request_id)
+                message = {'trash': '请求已持久保存；生产端收到后会自动执行',
+                           'restore': '恢复请求已保存；生产端收到后会自动执行',
+                           'purge': '永久清理请求已保存；生产端收到后会自动执行'}[payload['operation']]
                 self.send(202, {'status': 'pending_delivery', 'card_id': payload['card_id'],
                                 'request_id': request_id, 'event_id': event_id,
-                                'message': '请求已持久保存；生产端收到后会自动执行'})
+                                'message': message})
                 return
             if self.command == 'POST':
                 if self.headers.get_content_type() != 'application/json':

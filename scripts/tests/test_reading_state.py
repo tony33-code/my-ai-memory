@@ -137,7 +137,8 @@ class ReadingStateTests(unittest.TestCase):
 
     def test_http_producer_reader_and_both_mcp_share_state(self):
         class Snapshot:
-            data = {'cards': [{'id': 'example'}]}
+            data = {'cards': [{'id': 'example', 'path': 'tools/example.md'}], 'nodes': [], 'edges': []}
+            id = 'snapshot'
             def __init__(self, root): pass
             def card(self, card_id):
                 if card_id != 'example': raise KeyError(card_id)

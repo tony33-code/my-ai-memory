@@ -14,7 +14,7 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from aimemory import archive, common, graph, notes, reader, state_store
+from aimemory import archive, common, graph, notes, reader, state_manager, state_store
 import reader_mcp_server
 import reader_server
 import viewer_server
@@ -299,6 +299,55 @@ class ReaderTests(unittest.TestCase):
         self.assertEqual(self.request(base, '/api/v1/cards')[0], 200)
         self.assertEqual(self.request(base, '/source/tools/example.md')[0], 200)
         self.assertEqual(before, self.tree_hashes())
+
+    def test_consumer_restore_request_moves_trash_event_back_to_active(self):
+        card_id, delete_id = 'a' * 32, 'b' * 32
+        self.card.write_text(self.card.read_text(encoding='utf-8').replace(
+            'card_id: example', 'card_id: ' + card_id), encoding='utf-8')
+        self.prepare()
+        snapshot = reader.Snapshot(self.root)
+        card = snapshot.card(card_id)
+        state_store.record(self.root, 'card', card_id, 'lifecycle', {
+            'state': 'trashed', 'path': card['path'], 'sha256': card['sha256'],
+            'delete_id': delete_id, 'title': 'Example'}, 'c' * 32)
+        trash_folder = self.root / 'storage/trash' / delete_id
+        trash_folder.mkdir(parents=True)
+        common.json_write(trash_folder / 'deletion.json', {
+            'id': delete_id, 'card_id': card_id, 'status': 'completed',
+            'source_path': card['path'], 'sha256': card['sha256'], 'title': 'Example'})
+        self.card.unlink()
+        base = self.start_server()
+
+        code, _, body = self.request(base, '/api/v1/trash')
+        self.assertEqual(code, 200)
+        entry = json.loads(body)['entries'][0]
+        self.assertEqual((entry['card_id'], entry['operation']), (card_id, 'trashed'))
+
+        request = json.dumps({'operation': 'restore', 'card_id': card_id}).encode()
+        headers = {'Content-Type': 'application/json'}
+        code, _, body = self.request(base, '/api/v1/delete-request', request, headers)
+        self.assertEqual(code, 202)
+        restored = json.loads(body)
+        self.assertEqual(restored['status'], 'pending_delivery')
+        self.assertIn('event_id', restored)
+        lifecycle = state_store.projection(state_store.load(self.root), 'card', card_id, 'lifecycle')
+        self.assertEqual(lifecycle['value']['state'], 'active')
+        self.assertEqual(lifecycle['value']['delete_id'], delete_id)
+        plan = state_manager.plan_lifecycle(self.root)[0]
+        self.assertEqual((plan['status'], plan['operation'], plan['payload']['id']),
+                         ('action', 'restore', delete_id))
+
+        code, _, body = self.request(base, '/api/v1/delete-request', request, headers)
+        self.assertEqual(code, 202)
+        self.assertEqual(json.loads(body)['event_id'], restored['event_id'])
+        code, _, body = self.request(base, '/api/v1/trash')
+        self.assertEqual(code, 200)
+        self.assertEqual(json.loads(body)['entries'][0]['operation'], 'restore_pending')
+
+        state_store.acknowledge(self.root, restored['event_id'])
+        code, _, body = self.request(base, '/api/v1/trash')
+        self.assertEqual(code, 200)
+        self.assertEqual(json.loads(body)['entries'], [])
 
     def test_http_host_origin_html_isolation_and_deleted_snapshot(self):
         self.prepare()
