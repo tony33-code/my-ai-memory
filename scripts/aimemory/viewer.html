@@ -44,7 +44,17 @@
     <span>待办</span>
   </button>
 
-  <div id="delete-progress-banner" class="delete-progress-banner" role="status" hidden><div class="delete-progress-content"><span id="delete-progress-summary"></span><ul id="delete-queue-list" class="delete-queue-list" hidden></ul></div><button id="delete-progress-open" type="button">查看队列</button></div>
+  <details id="delete-progress-banner" class="delete-progress-banner" hidden>
+    <summary class="delete-progress-toggle">
+      <span id="delete-progress-summary" role="status" aria-live="polite"></span>
+      <span class="delete-progress-expand">展开</span>
+      <span class="delete-progress-collapse">收起</span>
+    </summary>
+    <div class="delete-progress-content">
+      <ul id="delete-queue-list" class="delete-queue-list" hidden></ul>
+      <button id="delete-progress-open" type="button">查看队列</button>
+    </div>
+  </details>
   <div id="reading-feedback" class="reading-feedback" role="status" aria-live="polite" hidden></div>
 
   <main id="library-view" class="library-layout">

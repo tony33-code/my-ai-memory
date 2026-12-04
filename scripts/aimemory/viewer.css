@@ -988,23 +988,67 @@ mark.search-highlight.search-current {
 }
 .delete-progress-banner {
   position: fixed;
-  right: 18px;
-  bottom: 18px;
-  z-index: 9;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  max-width: min(620px, calc(100vw - 36px));
-  padding: 10px 12px;
-  background: var(--panel2);
+  z-index: 35;
+  right: 16px;
+  bottom: calc(84px + env(safe-area-inset-bottom));
+  width: min(440px, calc(100vw - 32px));
+  max-height: min(55dvh, 420px);
+  overflow: auto;
+  background: var(--panel);
   border: 1px solid var(--line-accent);
-  border-radius: 10px;
+  border-radius: 12px;
   box-shadow: 0 8px 28px var(--shadow);
   color: var(--text);
   font-size: 13px;
 }
-.delete-progress-banner button {
+.delete-progress-banner[hidden] {
+  display: none;
+}
+.delete-progress-toggle {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 10px 12px;
+  cursor: pointer;
+  list-style: none;
+}
+.delete-progress-toggle::-webkit-details-marker {
+  display: none;
+}
+.delete-progress-toggle::marker {
+  content: "";
+}
+#delete-progress-summary {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.delete-progress-banner[open] #delete-progress-summary {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.delete-progress-expand,
+.delete-progress-collapse {
   flex: none;
+  color: var(--accent);
+  font-weight: 700;
+}
+.delete-progress-banner[open] .delete-progress-expand,
+.delete-progress-banner:not([open]) .delete-progress-collapse,
+.delete-progress-banner:not([open]) .delete-progress-content {
+  display: none;
+}
+.delete-progress-content {
+  display: grid;
+  gap: 10px;
+  padding: 0 12px 12px;
+  border-top: 1px solid var(--line);
+}
+.delete-progress-content button {
+  justify-self: end;
   border: 1px solid var(--line-accent);
   background: var(--panel2);
   color: var(--text);
@@ -1015,14 +1059,6 @@ mark.search-highlight.search-current {
 }
 .delete-progress-banner button:hover {
   border-color: var(--cyan);
-}
-.delete-progress-banner {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
-}
-.delete-progress-content {
-  min-width: 0;
 }
 .delete-queue-list {
   max-height: 180px;
@@ -2980,7 +3016,7 @@ summary:focus-visible {
     right: clamp(12px, 2vw, 28px);
     left: auto;
     z-index: 10;
-    width: min(560px, calc(100vw - 32px));
+    width: min(720px, calc(100vw - 32px));
     height: auto;
     max-height: calc(100dvh - var(--reader-header-height, 218px) - 24px);
     box-shadow: 0 12px 32px var(--shadow);
@@ -3592,58 +3628,87 @@ body.global-graph-active .graph-scope.active {
   }
 }
 
-/* Keep knowledge-card details comfortable to scan across content types. */
+/* Use the same text inset in every knowledge-card detail section. */
+#card-detail {
+  --card-detail-inset: 16px;
+  padding: var(--card-detail-inset);
+  overflow-wrap: anywhere;
+}
+body:has(#card-detail.is-visible) #todos-open {
+  display: none;
+}
+#card-detail > .reading-progress {
+  top: calc(-1 * var(--card-detail-inset));
+  margin: calc(-1 * var(--card-detail-inset)) calc(-1 * var(--card-detail-inset)) 16px;
+}
+#card-detail .detail-header {
+  gap: 12px;
+}
 #card-detail .detail-header h2 {
-  max-inline-size: 28ch;
-  line-height: 1.3;
-  text-wrap: balance;
+  inline-size: 100%;
+  font-size: clamp(1.25rem, 1rem + 0.5vw, 1.5rem);
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: 0;
+}
+#card-detail .detail-actions > * {
+  white-space: nowrap;
 }
 #card-detail > .badges {
-  gap: 7px;
-  margin: 16px 0 22px;
-  padding-bottom: 15px;
+  gap: 8px;
+  margin: 16px 0 24px;
+  padding-bottom: 16px;
   border-bottom: 1px solid var(--line);
 }
-#card-detail > .detail-summary {
-  max-inline-size: 86ch;
-  margin: 18px 0 22px;
-  padding: 14px 16px;
-  border: 1px solid var(--line);
-  border-inline-start: 3px solid var(--accent);
-  border-radius: 10px;
-  background: var(--accent-wash);
-  text-wrap: pretty;
+#card-detail > .detail-summary,
+#card-detail > .detail-points,
+#card-detail .section-body {
+  padding: 12px var(--card-detail-inset);
+  font-size: clamp(0.875rem, 1vw, 1rem);
+  font-weight: 500;
+  line-height: 1.5;
 }
-#card-detail > h3 {
-  margin: 25px 0 11px;
-  color: var(--accent);
-  font-size: 0.82rem;
-  letter-spacing: 0.04em;
-}
+#card-detail > .detail-summary,
 #card-detail > .detail-points {
-  max-inline-size: 86ch;
-  padding: 13px 16px 13px 38px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--panel2);
-  line-height: 1.75;
-}
-#card-detail > .source-links {
-  gap: 8px;
-  margin-bottom: 15px;
-}
-#card-detail > .source-links a {
-  display: inline-flex;
-  align-items: center;
-  width: fit-content;
-  max-width: 100%;
-  padding: 7px 10px;
   border: 1px solid var(--line);
   border-radius: 8px;
+}
+#card-detail > .detail-summary {
+  margin: 0 0 24px;
+  border-inline-start-color: var(--accent);
+  background: var(--accent-wash);
+}
+#card-detail > h3 {
+  margin: 24px 0 8px;
+  color: var(--green-strong);
+  font-size: 0.875rem;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+#card-detail > .detail-points {
+  padding-block: 16px;
+  padding-inline-start: calc(var(--card-detail-inset) + 24px);
+  padding-inline-end: var(--card-detail-inset);
   background: var(--panel2);
-  color: var(--accent);
+}
+#card-detail > .detail-points li + li {
+  margin-top: 8px;
+}
+#card-detail > .source-links {
+  flex-flow: row wrap;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+#card-detail > .source-links a {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  padding: 4px 12px;
+  border: 1px solid var(--line);
+  border-radius: 540px;
+  background: var(--panel2);
+  color: var(--green-strong);
   line-height: 1.5;
-  overflow-wrap: anywhere;
   text-decoration-color: var(--line-accent);
   text-underline-offset: 3px;
 }
@@ -3653,8 +3718,9 @@ body.global-graph-active .graph-scope.active {
 }
 #card-detail .section-list {
   display: grid;
-  gap: 10px;
-  margin-top: 25px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  margin-top: 24px;
   border-top: 0;
 }
 #card-detail .section-list details {
@@ -3669,13 +3735,14 @@ body.global-graph-active .graph-scope.active {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
-  min-height: 48px;
-  padding: 12px 15px;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px var(--card-detail-inset);
   list-style: none;
   color: var(--text);
-  font-size: 13px;
-  line-height: 1.5;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.3;
 }
 #card-detail .section-list summary::-webkit-details-marker {
   display: none;
@@ -3705,16 +3772,12 @@ body.global-graph-active .graph-scope.active {
   outline-offset: -3px;
 }
 #card-detail .section-body {
-  max-inline-size: 86ch;
   margin: 0;
-  padding: 16px;
+  padding-block: 16px;
   color: var(--body);
-  font-size: 14px;
-  line-height: 1.8;
 }
 #card-detail .section-body p {
-  margin: 0 0 14px;
-  text-wrap: pretty;
+  margin: 0 0 16px;
 }
 #card-detail .section-body p:last-child {
   margin-bottom: 0;
@@ -3722,8 +3785,8 @@ body.global-graph-active .graph-scope.active {
 #card-detail .section-body h3,
 #card-detail .section-body h4 {
   color: var(--text);
-  line-height: 1.4;
-  text-wrap: balance;
+  font-weight: 700;
+  line-height: 1.3;
 }
 #card-detail .section-body h3 {
   margin: 22px 0 10px;
@@ -3735,14 +3798,15 @@ body.global-graph-active .graph-scope.active {
 }
 #card-detail .section-body ul,
 #card-detail .section-body ol {
-  margin: 10px 0 14px;
+  max-inline-size: 100%;
+  margin: 16px 0;
   padding-inline-start: 1.5rem;
 }
 #card-detail .section-body li {
-  text-wrap: pretty;
+  overflow-wrap: anywhere;
 }
 #card-detail .section-body li + li {
-  margin-top: 7px;
+  margin-top: 8px;
 }
 #card-detail .section-body li::marker {
   color: var(--accent);
@@ -3759,6 +3823,13 @@ body.global-graph-active .graph-scope.active {
   border-radius: 0 8px 8px 0;
   background: var(--panel2);
   color: var(--body);
+}
+#card-detail .section-body .note-figure {
+  margin: 16px 0;
+}
+#card-detail .section-body img {
+  max-inline-size: 100%;
+  block-size: auto;
 }
 #card-detail .section-body pre {
   max-width: 100%;
@@ -3792,7 +3863,7 @@ body.global-graph-active .graph-scope.active {
 }
 #card-detail .section-body .markdown-table {
   width: max-content;
-  min-inline-size: 38rem;
+  min-inline-size: 100%;
   border-collapse: separate;
   border-spacing: 0;
   font-size: 0.88rem;
@@ -3812,8 +3883,8 @@ body.global-graph-active .graph-scope.active {
 #card-detail .section-body .markdown-table th {
   background: var(--panel2);
   color: var(--text);
-  font-weight: 650;
-  text-wrap: balance;
+  font-weight: 700;
+  white-space: normal;
 }
 #card-detail .section-body .markdown-table tbody tr:nth-child(even) {
   background: var(--panel2);
@@ -3828,32 +3899,6 @@ body.global-graph-active .graph-scope.active {
 
 @media (max-width: 760px) {
   #card-detail {
-    padding: 22px 18px;
-  }
-  #card-detail .detail-header h2 {
-    font-size: clamp(1.5rem, 1.2rem + 2vw, 1.8rem);
-  }
-  #card-detail > .badges {
-    margin: 14px 0 18px;
-    padding-bottom: 12px;
-  }
-  #card-detail > .detail-summary {
-    padding: 12px 14px;
-  }
-  #card-detail > .detail-points {
-    padding: 12px 14px 12px 34px;
-  }
-  #card-detail .section-list {
-    gap: 8px;
-    margin-top: 21px;
-  }
-  #card-detail .section-list summary {
-    padding: 11px 12px;
-  }
-  #card-detail .section-body {
-    padding: 13px;
-  }
-  #card-detail .section-body .markdown-table {
-    min-inline-size: 36rem;
+    --card-detail-inset: 12px;
   }
 }
