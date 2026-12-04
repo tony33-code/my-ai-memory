@@ -765,11 +765,39 @@
       for(const id of order){const step=document.createElement('li');step.className='note-flow-node';step.textContent=nodes.get(id);steps.append(step)}
       figure.append(caption,steps);target.append(figure);return true;
     }
+    function renderNoteDiagram(target,source){
+      const markup=source.trim();
+      if(!/^<svg[\s>]/.test(markup))return false;
+      const svg=new DOMParser().parseFromString(markup,'image/svg+xml').documentElement;
+      const ns='http://www.w3.org/2000/svg';
+      if(svg.localName!=='svg'||svg.namespaceURI!==ns)return false;
+      const elements=new Set(['title','desc','g','defs','marker','rect','circle','ellipse','line','path','polyline','polygon','text','tspan']);
+      if([...svg.querySelectorAll('*')].some(element=>element.namespaceURI!==ns||!elements.has(element.localName)))return false;
+      const title=[...svg.children].find(child=>child.localName==='title')?.textContent.trim();
+      const description=[...svg.children].find(child=>child.localName==='desc')?.textContent.trim();
+      const bounds=(svg.getAttribute('viewBox')||'').trim().split(/[\s,]+/).map(Number);
+      if(!title||!description||bounds.length!==4||!bounds.every(Number.isFinite)||bounds[2]<1||bounds[3]<1)return false;
+      const scale=Math.min(1,1200/Math.max(bounds[2],bounds[3]));
+      svg.setAttribute('viewBox',bounds.join(' '));
+      svg.setAttribute('width',String(bounds[2]*scale));
+      svg.setAttribute('height',String(bounds[3]*scale));
+      const figure=document.createElement('figure'),image=document.createElement('img'),caption=document.createElement('figcaption');
+      figure.className='note-figure';image.alt=description;image.loading='lazy';image.decoding='async';caption.textContent=title;
+      // Keep generated SVG in the browser's image context, outside the page DOM.
+      image.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(new XMLSerializer().serializeToString(svg));
+      figure.append(image,caption);target.append(figure);return true;
+    }
     function renderMarkdown(target,source,basePath=''){
       const lines=(source||'').split(/\r?\n/);let paragraph=[],list=null,listType='',code=false,codeLines=[],codeLanguage='';
       const flushParagraph=()=>{if(!paragraph.length)return;const p=document.createElement('p');appendInline(p,paragraph.join(' '),basePath);target.append(p);paragraph=[]};
       const flushList=()=>{if(!list)return;target.append(list);list=null;listType=''};
-      const flushCode=()=>{const source=codeLines.join('\n');if(codeLanguage==='mermaid'&&renderFlowchart(target,source)){codeLines=[];codeLanguage='';return}const pre=document.createElement('pre');pre.tabIndex=0;pre.setAttribute('role','region');pre.setAttribute('aria-label','可横向滚动的代码块');pre.textContent=source;target.append(pre);codeLines=[];codeLanguage=''};
+      const flushCode=()=>{
+        const block=codeLines.join('\n');
+        const rendered=(codeLanguage==='mermaid'&&renderFlowchart(target,block))||
+          (codeLanguage==='diagram-svg'&&target.classList.contains('notes-preview')&&renderNoteDiagram(target,block));
+        if(!rendered){const pre=document.createElement('pre');pre.tabIndex=0;pre.setAttribute('role','region');pre.setAttribute('aria-label','可横向滚动的代码块');pre.textContent=block;target.append(pre)}
+        codeLines=[];codeLanguage='';
+      };
       for(let i=0;i<lines.length;i++){
         const line=lines[i];
         if(/^\s*```/.test(line)){flushParagraph();flushList();if(code){flushCode();code=false}else{code=true;codeLanguage=((line.match(/^\s*```\s*([\w-]+)/)||[])[1]||'').toLowerCase()}continue}
